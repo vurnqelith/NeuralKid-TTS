@@ -1,0 +1,30 @@
+# Gradle / Android build artifacts
+.gradle/
+build/
+app/build/
+app/.cxx/
+local.properties
+captures/
+.externalNativeBuild/
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+*.hprof
+
+# Large downloaded binaries (distributed via Releases or SETUP_MODELS.md)
+app/libs/*.aar
+app/libs/*.jar
+app/src/main/assets/models/base_voice/*.onnx
+app/src/main/assets/models/base_voice/*.onnx.json
+app/src/main/assets/models/base_voice/tokens.txt
+app/src/main/assets/models/base_voice/MODEL_CARD
+app/src/main/assets/models/base_voice/espeak-ng-data/
+
+# Keystores & OS files
+*.jks
+*.keystore
+.DS_Store
+Thumbs.db
+*.apk
+*.aab
