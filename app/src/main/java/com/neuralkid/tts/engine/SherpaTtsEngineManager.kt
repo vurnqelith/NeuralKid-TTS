@@ -35,6 +35,8 @@ class SherpaTtsEngineManager(private val context: Context) {
         private const val ASSET_MODELS_ROOT = "models"
         private const val BASE_DIR_NAME = "base_voice"
         private const val ASSET_BASE_MODEL_DIR = "$ASSET_MODELS_ROOT/$BASE_DIR_NAME"
+        private const val MODEL_PACK_VERSION = "v1.3.0_fp32"
+        private const val VERSION_STAMP_FILE = ".model_pack_version"
         const val DEFAULT_SAMPLE_RATE = 22050
     }
 
@@ -319,11 +321,32 @@ class SherpaTtsEngineManager(private val context: Context) {
         }
 
     private fun ensureBundledExtracted(dirName: String): File {
+        if (dirName != BASE_DIR_NAME) {
+            migrateExtractedModelsIfNeeded()
+        }
         val targetDir = getExtractedDirFor(dirName)
         if (!hasValidModelFiles(targetDir)) {
             copyAssetTreeIfPresent(context.assets, "$ASSET_MODELS_ROOT/$dirName", targetDir)
         }
         return targetDir
+    }
+
+    /**
+     * When upgrading from older builds that extracted int8 quantized models (e.g. v1.1.0–v1.2.1),
+     * wipe `filesDir/models/` once so fresh full-precision fp32 models extract cleanly.
+     * Leaves `filesDir/custom_voices/` and `filesDir/base_voice/` completely untouched.
+     */
+    private fun migrateExtractedModelsIfNeeded() {
+        val stampFile = File(context.filesDir, VERSION_STAMP_FILE)
+        val currentStamp = runCatching { stampFile.readText().trim() }.getOrNull()
+        if (currentStamp == MODEL_PACK_VERSION) return
+
+        val modelsDir = File(context.filesDir, "models")
+        if (modelsDir.exists()) {
+            Log.i(TAG, "Upgrading extracted voice models from '${currentStamp ?: "legacy"}' to '$MODEL_PACK_VERSION'")
+            modelsDir.deleteRecursively()
+        }
+        runCatching { stampFile.writeText(MODEL_PACK_VERSION) }
     }
 
     private fun hasValidModelFiles(dir: File): Boolean =

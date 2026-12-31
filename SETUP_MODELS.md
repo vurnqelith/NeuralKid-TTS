@@ -25,13 +25,13 @@ All 8 built-in voices are powered by **7 distinct free Piper VITS models** shari
 
 | Folder | Model Archive (`tts-models` release) | Voice Slots |
 |---|---|---|
-| `models/base_voice/` | `vits-piper-en_GB-jenny_dioco-medium.tar.bz2` | **Emily** (Irish Melodic) & **Leo** (untouched original 7th voice) |
-| `models/vctk_ie/` | `vits-piper-en_GB-vctk-medium-int8.tar.bz2` | **Connor** (Dublin Irish Male `p245`, `sid=97`) |
-| `models/us_ryan/` | `vits-piper-en_US-ryan-medium-int8.tar.bz2` | **Adam** (Deep Baritone, `-8%` base pitch) |
-| `models/us_lessac/` | `vits-piper-en_US-lessac-medium-int8.tar.bz2` | **Rachel** (Studio Clear) |
-| `models/us_joe/` | `vits-piper-en_US-joe-medium-int8.tar.bz2` | **Mark** (Casual Podcaster) |
-| `models/gb_northern/` | `vits-piper-en_GB-northern_english_male-medium-int8.tar.bz2` | **Clyde** (Cinematic Bass, `-12%` base pitch) |
-| `models/hi_priyamvada/` | `vits-piper-hi_IN-priyamvada-medium.tar.bz2` | **Priyamvada** (Hindi Natural Female, full `fp32` AI4Bharat IndicNLP) |
+| `models/base_voice/` | `vits-piper-en_GB-jenny_dioco-medium.tar.bz2` | **Emily** (Irish Melodic), **Maya** (4–5yo Girl EN) & **Leo** (untouched original 7th voice) |
+| `models/vctk_ie/` | `vits-piper-en_GB-vctk-medium.tar.bz2` | **Connor** (Dublin Irish Male `p245`, `sid=97`, full `fp32`) |
+| `models/us_ryan/` | `vits-piper-en_US-ryan-medium.tar.bz2` | **Adam** (Deep Baritone, `-8%` base pitch, full `fp32`) |
+| `models/us_lessac/` | `vits-piper-en_US-lessac-medium.tar.bz2` | **Rachel** (Studio Clear, full `fp32`) |
+| `models/us_joe/` | `vits-piper-en_US-joe-medium.tar.bz2` | **Mark** (Casual Podcaster, full `fp32`) |
+| `models/gb_northern/` | `vits-piper-en_GB-northern_english_male-medium.tar.bz2` | **Clyde** (Cinematic Bass, `-12%` base pitch, full `fp32`) |
+| `models/hi_priyamvada/` | `vits-piper-hi_IN-priyamvada-medium.tar.bz2` | **Priyamvada** (Hindi Female) & **Ananya** (4–5yo Girl HI), full `fp32` |
 
 Quick setup command:
 
@@ -40,19 +40,19 @@ BASE_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models"
 ASSETS_ROOT="app/src/main/assets/models"
 mkdir -p "$ASSETS_ROOT/base_voice" /tmp/nk_models
 
-# 1. Base model + shared espeak-ng-data (used by Emily, Leo, and shared dictionary including hi_dict)
+# 1. Base model + shared espeak-ng-data (used by Emily, Maya, Leo, and shared dictionary including hi_dict)
 curl -fL -o /tmp/nk_models/jenny.tar.bz2 "$BASE_URL/vits-piper-en_GB-jenny_dioco-medium.tar.bz2"
 tar -xjf /tmp/nk_models/jenny.tar.bz2 -C /tmp/nk_models
 cp -r /tmp/nk_models/vits-piper-en_GB-jenny_dioco-medium/* "$ASSETS_ROOT/base_voice/"
 rm -f "$ASSETS_ROOT/base_voice/README.md"
 
-# 2. Five distinct English int8 models + full fp32 Hindi female model (reuse espeak-ng-data from base_voice)
+# 2. Five full-precision fp32 English models + full fp32 Hindi female model (reuse shared espeak-ng-data)
 for pair in \
-  "vits-piper-en_GB-vctk-medium-int8.tar.bz2:vctk_ie" \
-  "vits-piper-en_US-ryan-medium-int8.tar.bz2:us_ryan" \
-  "vits-piper-en_US-lessac-medium-int8.tar.bz2:us_lessac" \
-  "vits-piper-en_US-joe-medium-int8.tar.bz2:us_joe" \
-  "vits-piper-en_GB-northern_english_male-medium-int8.tar.bz2:gb_northern" \
+  "vits-piper-en_GB-vctk-medium.tar.bz2:vctk_ie" \
+  "vits-piper-en_US-ryan-medium.tar.bz2:us_ryan" \
+  "vits-piper-en_US-lessac-medium.tar.bz2:us_lessac" \
+  "vits-piper-en_US-joe-medium.tar.bz2:us_joe" \
+  "vits-piper-en_GB-northern_english_male-medium.tar.bz2:gb_northern" \
   "vits-piper-hi_IN-priyamvada-medium.tar.bz2:hi_priyamvada"; do
   archive="${pair%%:*}"
   target="${pair##*:}"

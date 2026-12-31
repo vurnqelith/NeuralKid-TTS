@@ -56,7 +56,7 @@ object BuiltInPresets {
             isBuiltIn = true,
             samplePhrase = "Hello there! It's a lovely bright morning, and I'm ready to read anything aloud for you, completely offline."
         ),
-        // 3. Adam — Deep Baritone (en-US Male: en_US-ryan-medium-int8, -8% base pitch = -1.44 st, matched formant)
+        // 3. Adam — Deep Baritone (en-US Male: en_US-ryan-medium fp32, -8% base pitch = -1.44 st, matched formant)
         VoiceProfile(
             id = "adam_deep_baritone",
             name = "Adam",
@@ -76,7 +76,7 @@ object BuiltInPresets {
             isBuiltIn = true,
             samplePhrase = "Welcome to tonight's briefing. Here is everything you need to know, delivered clearly and directly."
         ),
-        // 4. Rachel — Studio Clear (en-US Female: en_US-lessac-medium-int8)
+        // 4. Rachel — Studio Clear (en-US Female: en_US-lessac-medium fp32)
         VoiceProfile(
             id = "rachel_studio_clear",
             name = "Rachel",
@@ -96,7 +96,7 @@ object BuiltInPresets {
             isBuiltIn = true,
             samplePhrase = "Clear, balanced audio makes long articles, notes, and messages effortless to follow anywhere."
         ),
-        // 5. Mark — Casual Podcaster (en-US Male: en_US-joe-medium-int8)
+        // 5. Mark — Casual Podcaster (en-US Male: en_US-joe-medium fp32)
         VoiceProfile(
             id = "mark_casual_podcaster",
             name = "Mark",
@@ -116,7 +116,7 @@ object BuiltInPresets {
             isBuiltIn = true,
             samplePhrase = "Hey everyone, welcome back! Let's jump right into today's topic and keep things simple and relaxed."
         ),
-        // 6. Clyde — Cinematic Bass (en-GB Deep Male: en_GB-northern_english_male-medium-int8, -12% base pitch = -2.21 st)
+        // 6. Clyde — Cinematic Bass (en-GB Deep Male: en_GB-northern_english_male-medium fp32, -12% base pitch = -2.21 st)
         VoiceProfile(
             id = "clyde_cinematic_bass",
             name = "Clyde",

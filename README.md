@@ -4,20 +4,20 @@ A 100% offline, system-wide Android Text-to-Speech (`TextToSpeechService`) engin
 
 ## Download APK
 
-- **Latest Release APK:** [Download from Releases](https://github.com/vurnqelith/NeuralKid-TTS/releases/latest) (`NeuralKidTTS-v1.2.1-debug.apk`)
+- **Latest Release APK:** [Download from Releases](https://github.com/vurnqelith/NeuralKid-TTS/releases/latest) (`NeuralKidTTS-v1.3.0-debug.apk`)
 - **CI Build Artifacts:** [View GitHub Actions builds](https://github.com/vurnqelith/NeuralKid-TTS/actions)
 
 ## Key Features
 
 - **Strictly 100% Offline:** Zero `INTERNET` permission in `AndroidManifest.xml`, zero cloud APIs, zero API keys, and no external audio SDKs. All synthesis and DSP run locally on-device.
 - **System-Wide Android `TTS_SERVICE`:** Integrates as `NeuralTtsService` (`android.intent.action.TTS_SERVICE`) advertising `en-IE`, `en-US`, `en-GB`, and `hi-IN` voices, with sentence/ellipsis/Hindi-danda breath-group chunking and atomic `onStop()` cancellation.
-- **10 Built-In Voices (2 Irish English + 4 International English + Untouched Voice 7 + Hindi Female + 4–5yo Girl Child EN/HI):**
-  1. **Connor** (*Irish Storyteller · en-IE Male*) — VCTK Dublin Irish male (`p245`, `sid=97`, `en_GB-vctk-medium-int8`) with automatic fallback if unavailable.
-  2. **Emily** (*Irish Melodic · en-IE Female*) — Warm melodic Irish/UK female (`en_GB-jenny_dioco-medium`).
-  3. **Adam** (*Deep Baritone · en-US Male*) — Authoritative American male (`en_US-ryan-medium-int8`, `-8%` base pitch).
-  4. **Rachel** (*Studio Clear · en-US Female*) — Smooth, balanced American female (`en_US-lessac-medium-int8`).
-  5. **Mark** (*Casual Podcaster · en-US Male*) — Relaxed conversational American male (`en_US-joe-medium-int8`).
-  6. **Clyde** (*Cinematic Bass · en-GB Deep Male*) — Dramatic low-register British male (`en_GB-northern_english_male-medium-int8`, `-12%` base pitch).
+- **10 Built-In Voices (All Full-Precision `fp32` Models — Zero `int8` Quantization Static):**
+  1. **Connor** (*Irish Storyteller · en-IE Male*) — VCTK Dublin Irish male (`p245`, `sid=97`, full `fp32` `en_GB-vctk-medium`) with automatic fallback if unavailable.
+  2. **Emily** (*Irish Melodic · en-IE Female*) — Warm melodic Irish/UK female (full `fp32` `en_GB-jenny_dioco-medium`).
+  3. **Adam** (*Deep Baritone · en-US Male*) — Authoritative American male (full `fp32` `en_US-ryan-medium`, `-8%` base pitch).
+  4. **Rachel** (*Studio Clear · en-US Female*) — Smooth, balanced American female (full `fp32` `en_US-lessac-medium`).
+  5. **Mark** (*Casual Podcaster · en-US Male*) — Relaxed conversational American male (full `fp32` `en_US-joe-medium`).
+  6. **Clyde** (*Cinematic Bass · en-GB Deep Male*) — Dramatic low-register British male (full `fp32` `en_GB-northern_english_male-medium`, `-12%` base pitch).
   7. **Leo** (*4yo Baby Boy · Clear & Cheerful — ORIGINAL*) — Existing 7th voice preserved **100% untouched** (exact ID `leo_4yo_boy`, model, name, subtitle, and DSP pipeline).
   8. **Priyamvada** (*Hindi Natural · hi-IN Female*) — Studio-quality full `fp32` AI4Bharat IndicNLP Hindi female voice (`hi_IN-priyamvada-medium`).
   9. **Maya** (*4–5yo Girl Child · Crystal Clear · en-GB*) — Sweet, open, zero-echo 4–5 year old English girl voice (`+3.8 st`, `+24%` matched formant, `45%` clarity, `12%` warmth, full `fp32`).
