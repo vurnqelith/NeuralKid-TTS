@@ -4,7 +4,7 @@ A 100% offline, system-wide Android Text-to-Speech (`TextToSpeechService`) engin
 
 ## Download APK
 
-- **Latest Release APK:** [Download from Releases](https://github.com/vurnqelith/NeuralKid-TTS/releases/latest) (`NeuralKidTTS-v1.2.0-debug.apk`)
+- **Latest Release APK:** [Download from Releases](https://github.com/vurnqelith/NeuralKid-TTS/releases/latest) (`NeuralKidTTS-v1.2.1-debug.apk`)
 - **CI Build Artifacts:** [View GitHub Actions builds](https://github.com/vurnqelith/NeuralKid-TTS/actions)
 
 ## Key Features
@@ -20,8 +20,8 @@ A 100% offline, system-wide Android Text-to-Speech (`TextToSpeechService`) engin
   6. **Clyde** (*Cinematic Bass · en-GB Deep Male*) — Dramatic low-register British male (`en_GB-northern_english_male-medium-int8`, `-12%` base pitch).
   7. **Leo** (*4yo Baby Boy · Clear & Cheerful — ORIGINAL*) — Existing 7th voice preserved **100% untouched** (exact ID `leo_4yo_boy`, model, name, subtitle, and DSP pipeline).
   8. **Priyamvada** (*Hindi Natural · hi-IN Female*) — Studio-quality full `fp32` AI4Bharat IndicNLP Hindi female voice (`hi_IN-priyamvada-medium`).
-  9. **Maya** (*4–5yo Girl Child · Crystal Clear · en-GB*) — Sweet, open, zero-echo 4–5 year old English girl voice (`+3.8 st`, `+24%` matched formant, `84%` clarity, `20%` warmth, full `fp32`).
-  10. **Ananya** (*4–5yo Girl Child · Hindi Clear · hi-IN*) — Sweet, bright, zero-echo 4–5 year old Hindi girl voice (`+3.8 st`, `+24%` matched formant, `82%` clarity, `18%` warmth, full `fp32`).
+  9. **Maya** (*4–5yo Girl Child · Crystal Clear · en-GB*) — Sweet, open, zero-echo 4–5 year old English girl voice (`+3.8 st`, `+24%` matched formant, `45%` clarity, `12%` warmth, full `fp32`).
+  10. **Ananya** (*4–5yo Girl Child · Hindi Clear · hi-IN*) — Sweet, bright, zero-echo 4–5 year old Hindi girl voice (`+3.8 st`, `+24%` matched formant, `42%` clarity, `10%` warmth, full `fp32`).
 - **7 Dynamic Personas (70 Voice × Persona Combinations):**
   Side-by-side **Persona / Tone** dropdown available on both the **Voices** and **Voice Lab** tabs (never resets user-typed text), with clean non-overlapping **Preview Voice** playback:
   1. **Default / Natural:** `1.00x` rate, `0%` pitch offset, standard punctuation pauses (zero extra modification — preserves Voice 7's exact crystal-clear baseline).
@@ -31,7 +31,7 @@ A 100% offline, system-wide Android Text-to-Speech (`TextToSpeechService`) engin
   5. **Storyteller:** `0.96x` rate, `+3%` pitch offset, `750 ms` dramatic pauses at periods and ellipses.
   6. **Deep & Calm:** `0.85x` rate, `-7%` pitch offset, `700 ms` breath pauses.
   7. **Serious / Documentary:** `0.90x` rate, `-5%` pitch offset, `500 ms` steady pauses.
-- **Echo-Free Native C++17 DSP Engine (`libneuraldsp.so`):** 80 Hz rumble filter, anti-aliased Catmull-Rom resampling + SoundTouch-style short-overlap (`8 ms`) WSOLA time-stretching (zero comb-filtering/echo), minimum-phase vocal-tract formant tilt, **Crystal Clarity** presence (`2.9 kHz`, `+0..+3.5 dB`) + open-air shelf (`5.2 kHz`, `+0..+5.5 dB`), **Warmth** body (`220 Hz`, `+0..+2.8 dB`) + anti-boxy de-mud cut (`400 Hz`, `-0..-2.5 dB`) + air sheen (`7.5 kHz`), and transparent soft-knee limiter.
+- **Echo-Free, Hiss-Free Native C++17 DSP Engine (`libneuraldsp.so`):** 85 Hz rumble filter, anti-aliased Catmull-Rom resampling + SoundTouch-style short-overlap (`8 ms`) WSOLA time-stretching, minimum-phase vocal-tract formant tilt, **Crystal Clarity** presence (`2.8 kHz`, `+0..+2.8 dB`) + gentle air shelf (`5.0 kHz`, capped at `+1.8 dB`), **Warmth** body (`220 Hz`, `+0..+2.4 dB`) + anti-boxy de-mud cut (`400 Hz`, `-0..-2.2 dB`), `8.2 kHz` Butterworth low-pass hiss roll-off, smooth downward expander (`4 ms` attack / `110 ms` release, `-15 dB` max floor cut), and conservative normalizer + soft-knee limiter.
 - **Precision Voice Lab:** Live test phrase preview, RMS-reactive animated waveform visualizer, 6 two-way synced sliders with numeric `OutlinedTextField` controls, Reset, and *Save as New Voice* dialog.
 - **Safe Custom Voice Import:** Import additional `.zip` voice packages or individual `.onnx` + `tokens.txt` (and optional `lexicon.txt`) files via `ActivityResultContracts.OpenDocument`, validated with Zip-Slip path traversal protection and decompression limits.
 

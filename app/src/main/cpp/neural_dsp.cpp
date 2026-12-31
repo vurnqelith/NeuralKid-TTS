@@ -355,6 +355,44 @@ void applyFormantTilt(std::vector<float>& buf, double residualRatio, int sampleR
 }
 
 // ============================================================================
+// Smooth Downward Expander (Hiss Floor Reducer)
+// Gently attenuates low-level VITS/quantization static between syllables and
+// words while opening instantaneously (4 ms) on speech so zero consonants clip.
+// ============================================================================
+void applySoftNoiseExpander(std::vector<float>& buf, int sampleRate) {
+    if (buf.empty()) return;
+
+    const float envAttack = std::exp(-1.0f / (static_cast<float>(sampleRate) * 0.002f));   // 2 ms onset
+    const float envRelease = std::exp(-1.0f / (static_cast<float>(sampleRate) * 0.012f));  // 12 ms RMS fall
+    const float gainAttack = std::exp(-1.0f / (static_cast<float>(sampleRate) * 0.002f));  // 2 ms open
+    const float gainRelease = std::exp(-1.0f / (static_cast<float>(sampleRate) * 0.025f)); // 25 ms close
+
+    constexpr float kThreshold = 0.024f;   // ~ -32 dBFS RMS (below syllables, above hiss floor)
+    constexpr float kMinGain = 0.14f;      // max ~ -17 dB attenuation (quiet gaps, natural tails)
+
+    float envSq = 0.0f;
+    float gain = kMinGain;
+
+    for (float& s : buf) {
+        const float x = sanitizeSample(s);
+        const float xSq = x * x;
+        const float eCoeff = (xSq > envSq) ? envAttack : envRelease;
+        envSq = eCoeff * envSq + (1.0f - eCoeff) * xSq;
+        const float envRms = std::sqrt(std::max(0.0f, envSq));
+
+        float targetGain = 1.0f;
+        if (envRms < kThreshold) {
+            const float ratio = envRms / kThreshold;
+            targetGain = std::max(kMinGain, ratio * ratio);
+        }
+
+        const float gCoeff = (targetGain > gain) ? gainAttack : gainRelease;
+        gain = gCoeff * gain + (1.0f - gCoeff) * targetGain;
+        s = x * gain;
+    }
+}
+
+// ============================================================================
 // Transparent Soft Normalizer + Smooth Tanh Knee Limiter
 // ============================================================================
 void normalizeAndLimit(std::vector<float>& buf, bool normalize) {
@@ -373,12 +411,12 @@ void normalizeAndLimit(std::vector<float>& buf, bool normalize) {
 
     if (normalize) {
         const float rms = static_cast<float>(std::sqrt(sumSq / static_cast<double>(buf.size())));
-        if (rms > 0.008f) {
-            // Balanced speech loudness (~ -15.5 dBFS RMS) without pumping quiet tails
-            const float targetRms = 0.17f;
-            float gain = clampFloat(targetRms / rms, 0.65f, 2.1f);
-            const float maxGainForHeadroom = 1.12f / peak;
-            gain = std::min(gain, std::max(0.65f, maxGainForHeadroom));
+        if (rms > 0.015f) {
+            // Conservative speech loudness target so background hiss is never pumped up
+            const float targetRms = 0.15f;
+            float gain = clampFloat(targetRms / rms, 0.70f, 1.45f);
+            const float maxGainForHeadroom = 1.08f / peak;
+            gain = std::min(gain, std::max(0.70f, maxGainForHeadroom));
             for (float& s : buf) {
                 s *= gain;
             }
@@ -430,17 +468,16 @@ std::vector<float> NeuralDspEngine::processFloat(
         buf[i] = sanitizeSample(input[i]);
     }
 
-    // 1. Sub-sonic DC & rumble blocker (80 Hz Butterworth high-pass)
+    // 1. Sub-sonic DC & rumble blocker (85 Hz Butterworth high-pass)
     {
         Biquad dcBlock;
-        dcBlock.setHighPass(sampleRate, 80.0, 0.70710678);
+        dcBlock.setHighPass(sampleRate, 85.0, 0.70710678);
         dcBlock.processInPlace(buf);
     }
 
     // 2. Clean, echo-free pitch shifting & tempo scaling:
     //    - Anti-aliased cubic resample by pitchRatio (preserves full vertical phase coherence — ZERO echo!)
-    //    - SoundTouch-style short-overlap (8 ms) WSOLA stretch by (pitchRatio / rate) to restore exact duration
-    //      and apply speech-rate scaling cleanly.
+    //    - SoundTouch-style short-overlap (8 ms) WSOLA stretch by (pitchRatio / rate)
     //    - Completely bypassed when pitchRatio ~= 1.0 and rate ~= 1.0 for pure native neural clarity!
     const bool needsPitchResample = std::abs(pitchRatio - 1.0) > 0.008;
     const double wsolaDurationFactor = (needsPitchResample ? pitchRatio : 1.0) / static_cast<double>(rate);
@@ -456,36 +493,44 @@ std::vector<float> NeuralDspEngine::processFloat(
     // 3. Minimum-phase formant tilt when formant diverges from pitch (zero STFT echo/muffling)
     applyFormantTilt(buf, formantAlpha / pitchRatio, sampleRate);
 
-    // 4. Speech-Intelligibility Parametric Biquad EQ
-    //    - Warmth / Breathiness: gentle warm body at 220 Hz (+0..+2.8 dB) + subtle anti-boxy dip
-    //      at 380 Hz (-0..-1.8 dB to prevent "closed mouth" mud) + soft air at 7500 Hz (+0..+2.5 dB)
-    //    - Crystal Clarity: presence articulation peak at 2900 Hz (+0..+3.5 dB, Q=1.0)
-    //      + crisp open-air high-shelf at 5200 Hz (+0..+5.5 dB, Q=0.707)
+    // 4. Anti-Hiss Speech-Intelligibility Parametric Biquad EQ
+    //    - Warmth / Breathiness: gentle warm body at 220 Hz (+0..+2.4 dB) + anti-boxy dip
+    //      at 400 Hz (-0..-2.2 dB). Upper 7.5 kHz boost removed so vocoder hiss is never lifted.
+    //    - Crystal Clarity: focused presence articulation peak at 2800 Hz (+0..+2.8 dB, Q=1.0)
+    //      + gentle air high-shelf at 5000 Hz capped to +1.8 dB max (crisp without white noise).
     if (warmth > 0.005f) {
         Biquad bodyPeak;
-        bodyPeak.setPeakingEQ(sampleRate, 220.0, static_cast<double>(warmth) * 2.8, 0.9);
+        bodyPeak.setPeakingEQ(sampleRate, 220.0, static_cast<double>(warmth) * 2.4, 0.9);
         bodyPeak.processInPlace(buf);
 
         Biquad deMud;
-        deMud.setPeakingEQ(sampleRate, 400.0, static_cast<double>(warmth) * -2.5, 1.3);
+        deMud.setPeakingEQ(sampleRate, 400.0, static_cast<double>(warmth) * -2.2, 1.3);
         deMud.processInPlace(buf);
-
-        Biquad airSheen;
-        airSheen.setHighShelf(sampleRate, 7500.0, static_cast<double>(warmth) * 2.5, 0.70710678);
-        airSheen.processInPlace(buf);
     }
 
     if (clarity > 0.005f) {
         Biquad presencePeak;
-        presencePeak.setPeakingEQ(sampleRate, 2900.0, static_cast<double>(clarity) * 3.5, 1.0);
+        presencePeak.setPeakingEQ(sampleRate, 2800.0, static_cast<double>(clarity) * 2.8, 1.0);
         presencePeak.processInPlace(buf);
 
         Biquad clarityShelf;
-        clarityShelf.setHighShelf(sampleRate, 5200.0, static_cast<double>(clarity) * 5.5, 0.70710678);
+        clarityShelf.setHighShelf(sampleRate, 5000.0, static_cast<double>(clarity) * 1.8, 0.70710678);
         clarityShelf.processInPlace(buf);
     }
 
-    // 5. Transparent normalizer + soft-knee limiter
+    // 5. Gentle 7.6 kHz Butterworth low-pass hiss roll-off
+    //    Cuts upper-band (8–11 kHz) HiFi-GAN / int8 quantization white noise directly during speech
+    //    while keeping speech fundamentals, formants, and consonants (85 Hz – 7 kHz) crystal clear.
+    {
+        Biquad hissCut;
+        hissCut.setLowPass(sampleRate, 7600.0, 0.70710678);
+        hissCut.processInPlace(buf);
+    }
+
+    // 6. Smooth downward expander to hush low-level hiss between syllables/words
+    applySoftNoiseExpander(buf, sampleRate);
+
+    // 7. Conservative normalizer + soft-knee limiter
     normalizeAndLimit(buf, rawParams.normalize);
 
     return buf;

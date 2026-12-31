@@ -93,7 +93,7 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
             FILE="NeuralKidTTS-${TAG}-debug.apk"
           elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            TAG="${{ inputs.tag || 'v1.2.0' }}"
+            TAG="${{ inputs.tag || 'v1.2.1' }}"
             FILE="NeuralKidTTS-${TAG}-debug.apk"
           else
             SAFE_REF="$(echo "${GITHUB_REF_NAME}" | tr '/' '-')"

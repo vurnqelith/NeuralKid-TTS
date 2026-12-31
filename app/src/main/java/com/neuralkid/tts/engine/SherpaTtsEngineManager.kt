@@ -161,7 +161,9 @@ class SherpaTtsEngineManager(private val context: Context) {
 
     private fun ensureEngineLocked(profile: VoiceProfile): Pair<OfflineTts, Boolean> {
         val resolved = resolveModelDirectory(profile)
-        val modelKey = "${resolved.modelDir.canonicalPath}|${resolved.dataDir?.canonicalPath.orEmpty()}"
+        val noiseScale = if (profile.isProtectedOriginal) 0.667f else 0.42f
+        val noiseScaleW = if (profile.isProtectedOriginal) 0.8f else 0.60f
+        val modelKey = "${resolved.modelDir.canonicalPath}|${resolved.dataDir?.canonicalPath.orEmpty()}|$noiseScale"
 
         val existing = activeTts
         if (existing != null && activeModelKey == modelKey) {
@@ -197,8 +199,8 @@ class SherpaTtsEngineManager(private val context: Context) {
             lexicon = if (lexiconFile.exists() && lexiconFile.length() > 0L) lexiconFile.absolutePath else "",
             tokens = tokensFile.absolutePath,
             dataDir = resolvedDataDir,
-            noiseScale = 0.667f,
-            noiseScaleW = 0.8f,
+            noiseScale = noiseScale,
+            noiseScaleW = noiseScaleW,
             lengthScale = 1.0f
         )
 
