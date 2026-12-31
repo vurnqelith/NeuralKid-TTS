@@ -2,8 +2,13 @@ name: Build & Publish Offline APK
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       tag:
@@ -32,10 +37,8 @@ jobs:
         with:
           packages: "platforms;android-34 build-tools;34.0.0 ndk;27.0.12077973 cmake;3.22.1"
 
-      - name: Set up Gradle 8.10.2
+      - name: Set up Gradle caching
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.10.2"
 
       - name: Download Sherpa-ONNX v1.13.6 Android AAR
         run: |
@@ -53,25 +56,40 @@ jobs:
           rm -f app/src/main/assets/models/base_voice/README.md
 
       - name: Build signed debug APK
-        run: gradle --no-daemon --console=plain :app:assembleDebug
+        run: ./gradlew --no-daemon --console=plain :app:assembleDebug
 
       - name: Prepare APK artifact
+        id: apk
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk NeuralKidTTS-${{ github.ref_name != 'main' && github.ref_name || inputs.tag || 'v1.0.0' }}-debug.apk
-          sha256sum NeuralKidTTS-*-debug.apk
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            FILE="NeuralKidTTS-${TAG}-debug.apk"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag || 'v1.0.0' }}"
+            FILE="NeuralKidTTS-${TAG}-debug.apk"
+          else
+            SAFE_REF="$(echo "${GITHUB_REF_NAME}" | tr '/' '-')"
+            TAG=""
+            FILE="NeuralKidTTS-${SAFE_REF}-${GITHUB_SHA::7}-debug.apk"
+          fi
+          cp app/build/outputs/apk/debug/app-debug.apk "$FILE"
+          sha256sum "$FILE"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: NeuralKidTTS-debug-apk
-          path: NeuralKidTTS-*-debug.apk
+          path: ${{ steps.apk.outputs.file }}
 
       - name: Attach APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ github.ref_name != 'main' && github.ref_name || inputs.tag || 'v1.0.0' }}"
-          FILE="NeuralKidTTS-${TAG}-debug.apk"
+          TAG="${{ steps.apk.outputs.tag }}"
+          FILE="${{ steps.apk.outputs.file }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$FILE" --clobber
           else
