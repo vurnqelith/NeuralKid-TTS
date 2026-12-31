@@ -83,11 +83,12 @@ Requirements:
 - **Android SDK 34**
 - **Android NDK 27.0.12077973** (install via *SDK Manager → SDK Tools → NDK (Side by side)*)
 - **CMake 3.22.1** (install via *SDK Manager → SDK Tools → CMake*)
+- **Gradle 8.10.2** (included via `./gradlew` / `gradlew.bat`)
 
 Build from terminal:
 
 ```bash
-gradle :app:assembleDebug
+./gradlew :app:assembleDebug
 ```
 
 Install on device / emulator:
