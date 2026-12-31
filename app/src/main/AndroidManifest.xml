@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Strictly 100% offline: no INTERNET permission requested -->
+    <!-- Foreground service permissions solely for offline ambient book-reading playback -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".NeuralKidApp"
@@ -38,6 +42,12 @@
                 android:name="android.speech.tts"
                 android:resource="@xml/tts_engine" />
         </service>
+
+        <!-- Local offline ambient background audio service for uninterrupted book reading -->
+        <service
+            android:name=".service.AmbientAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Optional helper activity invoked by Android TTS Settings gear icon -->
         <activity

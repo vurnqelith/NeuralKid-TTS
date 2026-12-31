@@ -35,11 +35,11 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Reusable precision DSP parameter control featuring:
+ * Reusable precision DSP & audio parameter control featuring:
  * - Clear parameter label, description, and unit
  * - Smooth Material 3 Slider
  * - Clickable numeric OutlinedTextField synced two-way with the slider
- *   (clamps out-of-range numbers on keyboard Done or focus loss)
+ *   with live range validation feedback (and safe clamping on Done / focus loss)
  */
 @Composable
 fun PrecisionParameterControl(
@@ -50,6 +50,7 @@ fun PrecisionParameterControl(
     unit: String,
     decimalPlaces: Int = 1,
     showPlusSign: Boolean = false,
+    enabled: Boolean = true,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -70,12 +71,33 @@ fun PrecisionParameterControl(
     }
 
     var textValue by remember { mutableStateOf(formatValue(value)) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val rangeHint = remember(valueRange, unit, decimalPlaces, showPlusSign) {
+        "Valid range: ${formatValue(valueRange.start)}$unit to ${formatValue(valueRange.endInclusive)}$unit"
+    }
 
     // Keep text synchronized with external slider changes whenever field isn't actively edited
     LaunchedEffect(value, isFocused) {
         if (!isFocused) {
             textValue = formatValue(value)
+            validationError = null
         }
+    }
+
+    fun validateInput(raw: String): String? {
+        val trimmed = raw.trim().replace(',', '.')
+        if (trimmed.isEmpty() || trimmed == "-" || trimmed == "+" || trimmed == "." || trimmed == "-." || trimmed == "+.") {
+            return rangeHint
+        }
+        val parsed = trimmed.removePrefix("+").toFloatOrNull()
+        if (parsed == null || !parsed.isFinite()) {
+            return "Enter a valid number ($rangeHint)"
+        }
+        if (parsed < valueRange.start || parsed > valueRange.endInclusive) {
+            return "Out of range — $rangeHint (clamps on Done)"
+        }
+        return null
     }
 
     fun commitText() {
@@ -88,6 +110,7 @@ fun PrecisionParameterControl(
         }
         onValueChange(finalVal)
         textValue = formatValue(finalVal)
+        validationError = null
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -101,7 +124,8 @@ fun PrecisionParameterControl(
                     text = label,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = subtitle,
@@ -114,18 +138,22 @@ fun PrecisionParameterControl(
 
             OutlinedTextField(
                 value = textValue,
+                enabled = enabled,
+                isError = validationError != null,
                 onValueChange = { incoming ->
+                    val normalized = incoming.replace(',', '.')
                     // Allow digits, decimal dot, leading minus/plus while editing
-                    if (incoming.length <= 7 && incoming.matches(Regex("^[+-]?\\d*\\.?\\d*$"))) {
-                        textValue = incoming
-                        val liveParsed = incoming.trim().removePrefix("+").toFloatOrNull()
-                        if (liveParsed != null && liveParsed in valueRange) {
+                    if (normalized.length <= 8 && normalized.matches(Regex("^[+-]?\\d*\\.?\\d*$"))) {
+                        textValue = normalized
+                        validationError = validateInput(normalized)
+                        val liveParsed = normalized.trim().removePrefix("+").toFloatOrNull()
+                        if (liveParsed != null && liveParsed.isFinite() && liveParsed in valueRange) {
                             onValueChange(liveParsed)
                         }
                     }
                 },
                 modifier = Modifier
-                    .width(104.dp)
+                    .width(118.dp)
                     .onFocusChanged { focusState ->
                         val wasFocused = isFocused
                         isFocused = focusState.isFocused
@@ -145,7 +173,8 @@ fun PrecisionParameterControl(
                         Text(
                             text = unit,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (validationError != null) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 } else null,
@@ -162,11 +191,22 @@ fun PrecisionParameterControl(
             )
         }
 
+        if (validationError != null) {
+            Text(
+                text = validationError.orEmpty(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
         Slider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            enabled = enabled,
             onValueChange = { v ->
                 onValueChange(v)
                 textValue = formatValue(v)
+                validationError = null
             },
             valueRange = valueRange,
             colors = SliderDefaults.colors(

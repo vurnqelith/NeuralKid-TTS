@@ -16,7 +16,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Stop
@@ -26,6 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.neuralkid.tts.data.VoiceParameterRanges
@@ -51,11 +55,31 @@ import com.neuralkid.tts.data.VoiceProfile
 import com.neuralkid.tts.ui.components.PrecisionParameterControl
 import com.neuralkid.tts.ui.components.VoicePersonaDropdownRow
 import com.neuralkid.tts.ui.components.WaveformVisualizer
+import java.util.Locale
+import kotlin.math.abs
 
 private val SAMPLE_PROMPTS = listOf(
     "Story" to "Once upon a time, under a silver moon... a curious little owl discovered a secret garden.",
     "Daily" to "Good morning! Remember to grab your umbrella, because there's a gentle breeze outside.",
     "Crisp" to "Peter Piper picked a peck of crisp apples, speaking every syllable bright and clear."
+)
+
+data class LabMoodPreset(
+    val id: String,
+    val label: String,
+    val pitchDelta: Float,
+    val formantDelta: Float,
+    val rateMultiplier: Float,
+    val prosodyScale: Float,
+    val clarityPct: Float,
+    val warmthPct: Float
+)
+
+val LAB_MOOD_PRESETS = listOf(
+    LabMoodPreset("book_clear", "Book Clear", 0.0f, 0.0f, 0.96f, 1.15f, 52.0f, 22.0f),
+    LabMoodPreset("soft_bedtime", "Soft Bedtime", -0.6f, -2.0f, 0.88f, 1.32f, 28.0f, 52.0f),
+    LabMoodPreset("bright_crisp", "Bright Crisp", 0.5f, 3.0f, 1.03f, 1.05f, 80.0f, 14.0f),
+    LabMoodPreset("deep_warm", "Deep Warm", -1.4f, -6.0f, 0.92f, 1.18f, 36.0f, 68.0f)
 )
 
 @Composable
@@ -64,12 +88,15 @@ fun VoiceLabScreen(
     baseVoice: VoiceProfile,
     selectedPersona: VoicePersona,
     draft: VoiceProfile,
+    compareOriginal: Boolean = false,
     sampleText: String,
     isPlaying: Boolean,
     playingVoiceId: String?,
     amplitudeLevel: Float,
     onSelectBaseVoice: (VoiceProfile) -> Unit,
     onSelectPersona: (VoicePersona) -> Unit,
+    onToggleCompareOriginal: (Boolean) -> Unit = {},
+    onApplyMood: (LabMoodPreset) -> Unit = {},
     onTextChange: (String) -> Unit,
     onPlayToggle: () -> Unit,
     onPitchChange: (Float) -> Unit,
@@ -84,6 +111,19 @@ fun VoiceLabScreen(
 ) {
     var showSaveDialog by remember { mutableStateOf(false) }
     val isLabPlaying = isPlaying && playingVoiceId == "lab_preview_active"
+
+    val isModified = abs(draft.pitchSemitones - baseVoice.pitchSemitones) > 0.01f ||
+        abs(draft.formantShiftPct - baseVoice.formantShiftPct) > 0.1f ||
+        abs(draft.speechRate - baseVoice.speechRate) > 0.005f ||
+        abs(draft.prosodyScale - baseVoice.prosodyScale) > 0.005f ||
+        abs(draft.clarityPct - baseVoice.clarityPct) > 0.1f ||
+        abs(draft.warmthPct - baseVoice.warmthPct) > 0.1f
+
+    val activeProfile = if (compareOriginal) baseVoice else draft
+    val effectivePitch = activeProfile.pitchSemitones +
+        (if (selectedPersona.isDefault) 0.0f else selectedPersona.pitchOffsetSemitones)
+    val effectiveRate = activeProfile.speechRate *
+        (if (selectedPersona.isDefault) 1.0f else selectedPersona.rateMultiplier)
 
     Column(
         modifier = modifier
@@ -115,6 +155,96 @@ fun VoiceLabScreen(
                     color = Color(0xFF0C4A6E),
                     modifier = Modifier.padding(12.dp)
                 )
+            }
+        }
+
+        // Active DSP Readout & A/B Compare Strip
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Effective Output",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = "85 Hz HP · 7.6 kHz LP · RMS Expander",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        "%+.1f st pitch  ·  %.2fx speed  ·  %+.0f%% formant  ·  %.0f%% clarity  ·  %.0f%% warmth",
+                        effectivePitch,
+                        effectiveRate,
+                        activeProfile.formantShiftPct,
+                        activeProfile.clarityPct,
+                        activeProfile.warmthPct
+                    ),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "A/B:",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FilterChip(
+                        selected = !compareOriginal,
+                        onClick = { onToggleCompareOriginal(false) },
+                        label = { Text(if (isModified) "Tuned Draft*" else "Tuned Draft") }
+                    )
+                    FilterChip(
+                        selected = compareOriginal,
+                        onClick = { onToggleCompareOriginal(true) },
+                        label = { Text("Original Base") }
+                    )
+                }
             }
         }
 
@@ -170,8 +300,37 @@ fun VoiceLabScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        if (isLabPlaying) "Stop Audio Preview"
-                        else "Preview Voice (${baseVoice.name} · ${selectedPersona.name})"
+                        when {
+                            isLabPlaying -> "Stop Audio Preview"
+                            compareOriginal -> "Preview Original Base (${baseVoice.name} · ${selectedPersona.name})"
+                            else -> "Preview Tuned (${baseVoice.name} · ${selectedPersona.name})"
+                        }
+                    )
+                }
+            }
+        }
+
+        // Quick Tuning Mood Presets
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Quick Listening Moods (applies to draft only)",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LAB_MOOD_PRESETS.forEach { mood ->
+                    AssistChip(
+                        onClick = {
+                            onToggleCompareOriginal(false)
+                            onApplyMood(mood)
+                        },
+                        label = { Text(mood.label) }
                     )
                 }
             }
@@ -188,15 +347,35 @@ fun VoiceLabScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    text = "Real-Time Native C++17 DSP Controls",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Real-Time Native C++17 DSP Controls",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (isModified) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.tertiaryContainer
+                        ) {
+                            Text(
+                                text = "Modified",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
 
                 PrecisionParameterControl(
                     label = "Pitch Shift",
-                    subtitle = "Independent fundamental frequency shift (formant-locked)",
+                    subtitle = "Fine pitch adjustment (paired with matched formant & short-overlap WSOLA)",
                     value = draft.pitchSemitones,
                     valueRange = VoiceParameterRanges.PITCH_MIN..VoiceParameterRanges.PITCH_MAX,
                     unit = "st",

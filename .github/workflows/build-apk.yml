@@ -14,7 +14,7 @@ on:
       tag:
         description: "Release tag to attach the APK to"
         required: false
-        default: "v1.1.0"
+        default: "v1.4.0"
 
 permissions:
   contents: write
@@ -55,7 +55,7 @@ jobs:
           cp -r /tmp/vits-piper-en_GB-jenny_dioco-medium/* app/src/main/assets/models/base_voice/
           rm -f app/src/main/assets/models/base_voice/README.md
 
-      - name: Download 5 Distinct Full-Precision (fp32) International & Irish English + Hindi Models
+      - name: Download 6 Distinct Full-Precision (fp32) International & Irish English + Hindi Models
         run: |
           set -euo pipefail
           BASE_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models"
@@ -93,7 +93,7 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
             FILE="NeuralKidTTS-${TAG}-debug.apk"
           elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            TAG="${{ inputs.tag || 'v1.3.0' }}"
+            TAG="${{ inputs.tag || 'v1.4.0' }}"
             FILE="NeuralKidTTS-${TAG}-debug.apk"
           else
             SAFE_REF="$(echo "${GITHUB_REF_NAME}" | tr '/' '-')"
@@ -123,5 +123,5 @@ jobs:
           else
             gh release create "$TAG" "$FILE" \
               --title "NeuralKid TTS ${TAG} (Offline Android APK)" \
-              --notes "100% offline system-wide Android TTS engine — ALL 7 neural models upgraded to full-precision fp32 (zero int8 quantization white noise on Connor, Adam, Rachel, Mark & Clyde!), echo-free SoundTouch-style 8 ms WSOLA + anti-hiss DSP, 10 voices × 7 Personas (70 combinations), including untouched Voice 7 Leo, Hindi female Priyamvada, and 4–5yo girl voices Maya (EN) & Ananya (HI)."
+              --notes "100% offline system-wide Android TTS engine — Upgraded Voice Lab (A/B compare Original vs Tuned, live range validation, effective readout, quick mood chips, anti-hiss badge) + new Ambience tab to upload local audio files for book reading (seamless loop, custom speed 0.25x–3.00x, pitch 0.50x–2.00x, volume, auto-ducking with TTS, sleep timer with 4s fade-out, background media service). All 7 neural models remain full-precision fp32 and Voice 7 (Leo) remains completely untouched."
           fi

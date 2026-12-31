@@ -31,7 +31,8 @@ import kotlin.math.sqrt
  * cancel older jobs with zero overlapping audio or stale UI state updates.
  */
 class PcmPreviewPlayer(
-    private val engineManager: SherpaTtsEngineManager
+    private val engineManager: SherpaTtsEngineManager,
+    private val ambientAudioManager: AmbientAudioManager? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -73,6 +74,7 @@ class PcmPreviewPlayer(
 
         playJob = scope.launch {
             var track: AudioTrack? = null
+            var duckingActive = false
             try {
                 // Default / Natural persona leaves Voice 7 (and every voice) completely unmodified.
                 val pauseConfig = if (persona.isDefault) null else persona.pauseConfig
@@ -122,6 +124,11 @@ class PcmPreviewPlayer(
                         track.play()
                     }
 
+                    if (!duckingActive) {
+                        ambientAudioManager?.notifyTtsSpeakingStarted()
+                        duckingActive = true
+                    }
+
                     writeShortsWithMetering(track, pcmShorts, myGen)
 
                     if (segment.trailingPauseMs > 0 && !isCancelled(myGen) && isActive) {
@@ -146,6 +153,9 @@ class PcmPreviewPlayer(
                     onError?.invoke(t.message ?: "Audio preview playback error.")
                 }
             } finally {
+                if (duckingActive) {
+                    ambientAudioManager?.notifyTtsSpeakingStopped()
+                }
                 releaseTrack(track)
                 if (playbackGeneration.get() == myGen) {
                     activeTrack = null

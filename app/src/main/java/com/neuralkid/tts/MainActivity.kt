@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Tune
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.neuralkid.tts.ui.MainViewModel
+import com.neuralkid.tts.ui.screens.AmbientAudioScreen
 import com.neuralkid.tts.ui.screens.ImportVoiceScreen
 import com.neuralkid.tts.ui.screens.VoiceLabScreen
 import com.neuralkid.tts.ui.screens.VoicesTabScreen
@@ -51,6 +53,7 @@ import com.neuralkid.tts.ui.theme.NeuralKidTheme
 private enum class AppTab(val label: String, val icon: ImageVector) {
     VOICES("Voices", Icons.Rounded.RecordVoiceOver),
     LAB("Voice Lab", Icons.Rounded.Tune),
+    AMBIENCE("Ambience", Icons.Rounded.LibraryMusic),
     IMPORT("Import", Icons.Rounded.FileUpload)
 }
 
@@ -85,8 +88,19 @@ private fun NeuralKidAppRoot(
     val baseModelInstalled by viewModel.baseModelInstalled.collectAsStateWithLifecycle()
     val labBaseVoice by viewModel.labBaseVoice.collectAsStateWithLifecycle()
     val labDraft by viewModel.labDraft.collectAsStateWithLifecycle()
+    val labCompareOriginal by viewModel.labCompareOriginal.collectAsStateWithLifecycle()
     val labText by viewModel.labText.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
+
+    val ambientTracks by viewModel.ambientTracks.collectAsStateWithLifecycle()
+    val ambientSettings by viewModel.ambientSettings.collectAsStateWithLifecycle()
+    val ambientIsPlaying by viewModel.ambientIsPlaying.collectAsStateWithLifecycle()
+    val ambientImporting by viewModel.ambientImporting.collectAsStateWithLifecycle()
+    val ambientPositionMs by viewModel.ambientPositionMs.collectAsStateWithLifecycle()
+    val ambientDurationMs by viewModel.ambientDurationMs.collectAsStateWithLifecycle()
+    val ambientSleepRemainingSec by viewModel.ambientSleepRemainingSec.collectAsStateWithLifecycle()
+    val ambientSleepTotalMin by viewModel.ambientSleepTotalMin.collectAsStateWithLifecycle()
+    val ambientLastError by viewModel.ambientLastError.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         viewModel.refreshModelStatus()
@@ -191,12 +205,15 @@ private fun NeuralKidAppRoot(
                     baseVoice = labBaseVoice,
                     selectedPersona = selectedPersona,
                     draft = labDraft,
+                    compareOriginal = labCompareOriginal,
                     sampleText = labText,
                     isPlaying = isPlaying,
                     playingVoiceId = playingVoiceId,
                     amplitudeLevel = amplitudeLevel,
                     onSelectBaseVoice = viewModel::loadVoiceIntoLab,
                     onSelectPersona = viewModel::selectPersona,
+                    onToggleCompareOriginal = viewModel::setLabCompareOriginal,
+                    onApplyMood = viewModel::applyLabMood,
                     onTextChange = viewModel::updateLabText,
                     onPlayToggle = viewModel::previewLabDraft,
                     onPitchChange = viewModel::updateLabPitch,
@@ -207,6 +224,36 @@ private fun NeuralKidAppRoot(
                     onWarmthChange = viewModel::updateLabWarmth,
                     onReset = viewModel::resetLabToBase,
                     onSaveCustomVoice = viewModel::saveLabAsCustomVoice,
+                    modifier = contentModifier
+                )
+            }
+            AppTab.AMBIENCE -> {
+                AmbientAudioScreen(
+                    tracks = ambientTracks,
+                    settings = ambientSettings,
+                    isPlaying = ambientIsPlaying,
+                    isImporting = ambientImporting,
+                    positionMs = ambientPositionMs,
+                    durationMs = ambientDurationMs,
+                    sleepRemainingSec = ambientSleepRemainingSec,
+                    sleepTotalMin = ambientSleepTotalMin,
+                    lastError = ambientLastError,
+                    onImportAudio = viewModel::importAmbientAudio,
+                    onSelectTrack = viewModel::selectAmbientTrack,
+                    onTogglePlayPause = viewModel::toggleAmbientPlay,
+                    onStop = viewModel::stopAmbient,
+                    onSeekTo = viewModel::seekAmbient,
+                    onVolumeChange = viewModel::updateAmbientVolume,
+                    onSpeedChange = viewModel::updateAmbientSpeed,
+                    onPitchChange = viewModel::updateAmbientPitch,
+                    onLoopChange = viewModel::setAmbientLoop,
+                    onAutoDuckChange = viewModel::setAmbientAutoDuck,
+                    onDuckLevelChange = viewModel::updateAmbientDuckLevel,
+                    onPlayInBackgroundChange = viewModel::setAmbientPlayInBackground,
+                    onStartSleepTimer = viewModel::startAmbientSleepTimer,
+                    onCancelSleepTimer = viewModel::cancelAmbientSleepTimer,
+                    onDeleteTrack = viewModel::deleteAmbientTrack,
+                    onDismissError = viewModel::dismissAmbientError,
                     modifier = contentModifier
                 )
             }

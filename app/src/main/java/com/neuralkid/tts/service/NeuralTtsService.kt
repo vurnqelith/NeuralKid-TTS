@@ -157,6 +157,7 @@ class NeuralTtsService : TextToSpeechService() {
         }
 
         var streamStarted = false
+        var duckingActive = false
         var activeSampleRate = SherpaTtsEngineManager.DEFAULT_SAMPLE_RATE
 
         try {
@@ -203,6 +204,8 @@ class NeuralTtsService : TextToSpeechService() {
                         return
                     }
                     streamStarted = true
+                    app.ambientAudioManager.notifyTtsSpeakingStarted()
+                    duckingActive = true
                 }
 
                 // Run full native C++17 DSP pipeline (formant, pitch, WSOLA tempo, EQ, soft limiter)
@@ -252,6 +255,10 @@ class NeuralTtsService : TextToSpeechService() {
                 callback.done()
             } else {
                 callback.error(TextToSpeech.ERROR_SYNTHESIS)
+            }
+        } finally {
+            if (duckingActive) {
+                app.ambientAudioManager.notifyTtsSpeakingStopped()
             }
         }
     }
