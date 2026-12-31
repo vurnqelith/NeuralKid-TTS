@@ -2,9 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <complex>
-#include <cstring>
-#include <limits>
+#include <cstdint>
 #include <vector>
 
 namespace neuralkid {
@@ -25,6 +23,7 @@ inline float clampFloat(float v, float lo, float hi) {
 
 // ============================================================================
 // Biquad Filter (Direct Form II Transposed, RBJ Audio EQ Cookbook)
+// Minimum-phase IIR filtering: zero pre-ringing, zero echo, crisp transients.
 // ============================================================================
 struct Biquad {
     double b0 = 1.0, b1 = 0.0, b2 = 0.0;
@@ -79,6 +78,23 @@ struct Biquad {
         a2 = (1.0 - alpha / A) / a0;
     }
 
+    void setLowShelf(double sampleRate, double freqHz, double gainDb, double q) {
+        freqHz = std::clamp(freqHz, 20.0, sampleRate * 0.48);
+        const double A = std::pow(10.0, gainDb / 40.0);
+        const double w0 = kTwoPi * freqHz / sampleRate;
+        const double cosW0 = std::cos(w0);
+        const double sinW0 = std::sin(w0);
+        const double alpha = sinW0 / (2.0 * q);
+        const double twoSqrtAAlpha = 2.0 * std::sqrt(A) * alpha;
+
+        const double a0 = (A + 1.0) + (A - 1.0) * cosW0 + twoSqrtAAlpha;
+        b0 = (A * ((A + 1.0) - (A - 1.0) * cosW0 + twoSqrtAAlpha)) / a0;
+        b1 = (2.0 * A * ((A - 1.0) - (A + 1.0) * cosW0)) / a0;
+        b2 = (A * ((A + 1.0) - (A - 1.0) * cosW0 - twoSqrtAAlpha)) / a0;
+        a1 = (-2.0 * ((A - 1.0) + (A + 1.0) * cosW0)) / a0;
+        a2 = ((A + 1.0) + (A - 1.0) * cosW0 - twoSqrtAAlpha) / a0;
+    }
+
     void setHighShelf(double sampleRate, double freqHz, double gainDb, double q) {
         freqHz = std::clamp(freqHz, 20.0, sampleRate * 0.48);
         const double A = std::pow(10.0, gainDb / 40.0);
@@ -114,7 +130,9 @@ struct Biquad {
 
 // ============================================================================
 // Anti-Aliased Catmull-Rom Cubic Resampler
-// speedRatio > 1.0 reads faster (shorter output, raises pitch + formants).
+// speedRatio > 1.0 reads faster (shorter output, raises pitch).
+// Single 2nd-order Butterworth anti-alias only when speedRatio > 1.04 so
+// consonant crispness is never rolled off unnecessarily.
 // ============================================================================
 std::vector<float> resampleCubic(
     const std::vector<float>& input,
@@ -122,21 +140,18 @@ std::vector<float> resampleCubic(
     int sampleRate
 ) {
     const int inLen = static_cast<int>(input.size());
-    if (inLen < 4 || std::abs(speedRatio - 1.0) < 1e-4) {
+    if (inLen < 4 || std::abs(speedRatio - 1.0) < 1e-3) {
         return input;
     }
 
-    // Apply anti-aliasing low-pass when compressing (reading faster than 1x)
     const std::vector<float>* src = &input;
     std::vector<float> filtered;
-    if (speedRatio > 1.02) {
+    if (speedRatio > 1.04) {
         filtered = input;
-        const double cutoffHz = (0.44 * static_cast<double>(sampleRate)) / speedRatio;
-        Biquad aa1, aa2;
-        aa1.setLowPass(sampleRate, cutoffHz, 0.70710678);
-        aa2.setLowPass(sampleRate, cutoffHz, 0.70710678);
-        aa1.processInPlace(filtered);
-        aa2.processInPlace(filtered);
+        const double cutoffHz = (0.46 * static_cast<double>(sampleRate)) / speedRatio;
+        Biquad aa;
+        aa.setLowPass(sampleRate, cutoffHz, 0.70710678);
+        aa.processInPlace(filtered);
         src = &filtered;
     }
 
@@ -158,7 +173,6 @@ std::vector<float> resampleCubic(
         const float y2 = sampleAt(idx + 1);
         const float y3 = sampleAt(idx + 2);
 
-        // Catmull-Rom spline coefficients
         const float a0 = -0.5f * y0 + 1.5f * y1 - 1.5f * y2 + 0.5f * y3;
         const float a1 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
         const float a2 = -0.5f * y0 + 0.5f * y2;
@@ -171,9 +185,14 @@ std::vector<float> resampleCubic(
 }
 
 // ============================================================================
-// Hanning-Windowed WSOLA Time-Stretcher (Waveform Similarity Overlap-Add)
-// durationScale > 1.0 makes audio longer without altering pitch/formants.
-// durationScale < 1.0 makes audio shorter without altering pitch/formants.
+// SoundTouch-Style Short-Overlap WSOLA Time-Stretcher
+//
+// Key difference from the old 50%-overlapped 40 ms Hanning OLA:
+//   - Only a crisp 8 ms splice region is crossfaded against the ACTUAL written
+//     output tail (eliminates comb filtering, flanging, and double-voice echo).
+//   - The ~16 ms body of every frame is copied at exact unity gain (1.0),
+//     preserving razor-sharp consonants, plosives, and vocal presence.
+//   - Completely bypassed when |durationScale - 1.0| < 0.015.
 // ============================================================================
 std::vector<float> wsolaTimeStretch(
     const std::vector<float>& input,
@@ -181,77 +200,78 @@ std::vector<float> wsolaTimeStretch(
     int sampleRate
 ) {
     const int inLen = static_cast<int>(input.size());
-    if (inLen == 0 || std::abs(durationScale - 1.0) < 1e-3) {
+    if (inLen == 0 || std::abs(durationScale - 1.0) < 0.015) {
         return input;
     }
 
-    // Window ~40 ms (rounded to even so hopOut = winLen / 2 yields exact COLA = 1.0)
-    int winLen = static_cast<int>(std::llround(sampleRate * 0.040));
-    winLen = std::clamp(winLen, 256, 2048);
-    if ((winLen & 1) != 0) ++winLen;
+    const int overlapLen = std::clamp(static_cast<int>(std::llround(sampleRate * 0.008)), 64, 256);   // 8 ms crossfade
+    const int seqLen = std::clamp(static_cast<int>(std::llround(sampleRate * 0.024)), 256, 768);      // 24 ms advance
+    const int seekWindow = std::clamp(static_cast<int>(std::llround(sampleRate * 0.012)), 96, 384);   // 12 ms pitch search
+    const int stepOut = seqLen - overlapLen;                                                          // ~16 ms untouched body
 
-    const int hopOut = winLen / 2;
-    const int seekWindow = std::clamp(static_cast<int>(std::llround(sampleRate * 0.011)), 64, winLen / 2);
-
-    if (inLen <= winLen + seekWindow) {
+    if (inLen <= seqLen + seekWindow + overlapLen) {
         return input;
     }
 
-    const int outLen = std::max(winLen, static_cast<int>(std::llround(static_cast<double>(inLen) * durationScale)));
-    std::vector<float> output(outLen, 0.0f);
-    std::vector<float> win(winLen, 0.0f);
+    const int targetOutLen = std::max(seqLen, static_cast<int>(std::llround(static_cast<double>(inLen) * durationScale)));
+    std::vector<float> output;
+    output.reserve(static_cast<size_t>(targetOutLen + seqLen));
 
-    // Periodic Hanning window satisfies w[n] + w[n + winLen/2] == 1.0 everywhere
-    for (int i = 0; i < winLen; ++i) {
-        win[i] = static_cast<float>(0.5 * (1.0 - std::cos(kTwoPi * static_cast<double>(i) / static_cast<double>(winLen))));
+    // Precompute smooth raised-cosine crossfade curve for ONLY the 8 ms splice
+    std::vector<float> fadeIn(overlapLen);
+    std::vector<float> fadeOut(overlapLen);
+    for (int i = 0; i < overlapLen; ++i) {
+        const double t = static_cast<double>(i) / static_cast<double>(overlapLen);
+        fadeIn[i] = static_cast<float>(0.5 * (1.0 - std::cos(kPi * t)));
+        fadeOut[i] = 1.0f - fadeIn[i];
     }
 
-    // Seed initial half-frame directly with fade-in
-    const int firstCopy = std::min(winLen, std::min(inLen, outLen));
-    for (int i = 0; i < firstCopy; ++i) {
-        output[i] = input[i] * win[i];
-    }
-    // Preserve unity level for the very first hop
-    const int firstHop = std::min(hopOut, firstCopy);
-    for (int i = 0; i < firstHop; ++i) {
-        output[i] = input[i];
-    }
+    // Seed with the first frame verbatim (100% untouched)
+    const int seedLen = std::min(seqLen, inLen);
+    output.insert(output.end(), input.begin(), input.begin() + seedLen);
 
-    int prevBestPos = 0;
-    const double hopIn = static_cast<double>(hopOut) / durationScale;
+    const double hopIn = static_cast<double>(stepOut) / durationScale;
+    double nominalInPos = hopIn;
+    int lastReadPos = 0;
 
-    for (int outPos = hopOut, frameIdx = 1; outPos + hopOut <= outLen; outPos += hopOut, ++frameIdx) {
-        // Natural continuation target from the previous selected frame
-        const int naturalPos = std::clamp(prevBestPos + hopOut, 0, inLen - winLen);
-        const int expectedPos = std::clamp(static_cast<int>(std::llround(static_cast<double>(frameIdx) * hopIn)), 0, inLen - winLen);
+    // Maintain a tail reference of the exact continuation immediately after last frame
+    while (static_cast<int>(output.size()) < targetOutLen) {
+        const int tailStart = static_cast<int>(output.size()) - overlapLen;
+        if (tailStart < 0) break;
+
+        // Expected nominal read position to hit target duration cleanly
+        const int expectedPos = std::clamp(
+            static_cast<int>(std::llround(nominalInPos)),
+            0,
+            inLen - seqLen
+        );
 
         const int searchStart = std::max(0, expectedPos - seekWindow);
-        const int searchEnd = std::min(inLen - winLen, expectedPos + seekWindow);
+        const int searchEnd = std::min(inLen - seqLen, expectedPos + seekWindow);
 
-        int bestPos = expectedPos;
-        double bestCorr = -1.0;
-
-        // Normalized cross-correlation over first hopOut samples (overlap region)
+        // Compute energy of the actual written output tail (for normalized correlation)
         double refEnergy = 0.0;
-        for (int j = 0; j < hopOut; ++j) {
-            const double r = static_cast<double>(input[naturalPos + j]);
+        for (int j = 0; j < overlapLen; ++j) {
+            const double r = static_cast<double>(output[tailStart + j]);
             refEnergy += r * r;
         }
 
-        if (refEnergy > 1e-8) {
-            // Coarse step of 2 samples then fine +/-1 refinement for crisp speed on mobile CPUs
-            int coarseBest = searchStart;
+        int bestPos = expectedPos;
+        if (refEnergy > 1e-7 && searchEnd > searchStart) {
+            // Coarse step of 2 samples then fine +/-1 refinement
+            double bestCorr = -2.0;
+            int coarseBest = expectedPos;
+
             for (int cand = searchStart; cand <= searchEnd; cand += 2) {
                 double dot = 0.0;
                 double candEnergy = 0.0;
-                for (int j = 0; j < hopOut; ++j) {
-                    const double a = static_cast<double>(input[naturalPos + j]);
+                for (int j = 0; j < overlapLen; ++j) {
+                    const double a = static_cast<double>(output[tailStart + j]);
                     const double b = static_cast<double>(input[cand + j]);
                     dot += a * b;
                     candEnergy += b * b;
                 }
-                const double denom = std::sqrt(refEnergy * candEnergy) + 1e-12;
-                const double corr = dot / denom;
+                const double corr = dot / (std::sqrt(refEnergy * candEnergy) + 1e-12);
                 if (corr > bestCorr) {
                     bestCorr = corr;
                     coarseBest = cand;
@@ -264,265 +284,78 @@ std::vector<float> wsolaTimeStretch(
             for (int cand = fineStart; cand <= fineEnd; ++cand) {
                 double dot = 0.0;
                 double candEnergy = 0.0;
-                for (int j = 0; j < hopOut; ++j) {
-                    const double a = static_cast<double>(input[naturalPos + j]);
+                for (int j = 0; j < overlapLen; ++j) {
+                    const double a = static_cast<double>(output[tailStart + j]);
                     const double b = static_cast<double>(input[cand + j]);
                     dot += a * b;
                     candEnergy += b * b;
                 }
-                const double denom = std::sqrt(refEnergy * candEnergy) + 1e-12;
-                const double corr = dot / denom;
+                const double corr = dot / (std::sqrt(refEnergy * candEnergy) + 1e-12);
                 if (corr > bestCorr) {
                     bestCorr = corr;
                     bestPos = cand;
                 }
             }
+
+            // If a quiet/unvoiced consonant frame has weak correlation, stay close to natural
+            // progression to avoid re-triggering transient clicks/echoes.
+            if (bestCorr < 0.20) {
+                bestPos = std::clamp(expectedPos, 0, inLen - seqLen);
+            }
         }
 
-        const int writeCount = std::min(winLen, outLen - outPos);
-        for (int j = 0; j < writeCount; ++j) {
-            output[outPos + j] += input[bestPos + j] * win[j];
+        // Crossfade ONLY the 8 ms overlap region against the actual output tail
+        for (int j = 0; j < overlapLen; ++j) {
+            output[tailStart + j] =
+                output[tailStart + j] * fadeOut[j] +
+                input[bestPos + j] * fadeIn[j];
         }
 
-        prevBestPos = bestPos;
+        // Copy the remaining ~16 ms body completely untouched at exact 1.0 gain!
+        const int copyStart = bestPos + overlapLen;
+        const int copyEnd = std::min(inLen, bestPos + seqLen);
+        if (copyEnd > copyStart) {
+            output.insert(output.end(), input.begin() + copyStart, input.begin() + copyEnd);
+        }
+
+        lastReadPos = bestPos;
+        nominalInPos += hopIn;
+        if (nominalInPos >= inLen - seqLen && lastReadPos >= inLen - seqLen) {
+            break;
+        }
+    }
+
+    if (static_cast<int>(output.size()) > targetOutLen) {
+        output.resize(targetOutLen);
     }
 
     return output;
 }
 
 // ============================================================================
-// Iterative Radix-2 Cooley-Tukey FFT (Self-Contained, Zero External Deps)
+// Minimum-Phase Vocal-Tract Tilt Shaping (Zero Echo / Zero Phase Smearing)
+// Applied only when formant shift diverges noticeably from pitch shift.
+// Shifts perceived brightness/vocal-tract size smoothly without STFT artifacts.
 // ============================================================================
-void fftInPlace(std::vector<std::complex<double>>& buf, bool inverse) {
-    const size_t n = buf.size();
-    // Bit-reversal permutation
-    for (size_t i = 1, j = 0; i < n; ++i) {
-        size_t bit = n >> 1;
-        for (; j & bit; bit >>= 1) {
-            j ^= bit;
-        }
-        j ^= bit;
-        if (i < j) {
-            std::swap(buf[i], buf[j]);
-        }
-    }
+void applyFormantTilt(std::vector<float>& buf, double residualRatio, int sampleRate) {
+    const double delta = residualRatio - 1.0;
+    if (std::abs(delta) < 0.03) return;
 
-    const double sign = inverse ? 1.0 : -1.0;
-    for (size_t len = 2; len <= n; len <<= 1) {
-        const double ang = sign * kTwoPi / static_cast<double>(len);
-        const std::complex<double> wlen(std::cos(ang), std::sin(ang));
-        const size_t half = len >> 1;
-        for (size_t i = 0; i < n; i += len) {
-            std::complex<double> w(1.0, 0.0);
-            for (size_t j = 0; j < half; ++j) {
-                const std::complex<double> u = buf[i + j];
-                const std::complex<double> v = buf[i + j + half] * w;
-                buf[i + j] = u + v;
-                buf[i + j + half] = u - v;
-                w *= wlen;
-            }
-        }
-    }
+    // Positive delta (smaller vocal tract) tilts energy upward cleanly;
+    // negative delta (larger/deeper vocal tract) gently lowers brightness without muffling.
+    const double tiltDb = std::clamp(delta * 10.0, -3.5, 4.5);
 
-    if (inverse) {
-        const double invN = 1.0 / static_cast<double>(n);
-        for (auto& c : buf) {
-            c *= invN;
-        }
-    }
-}
+    Biquad lowTilt;
+    lowTilt.setLowShelf(sampleRate, 600.0, -tiltDb * 0.45, 0.70710678);
+    lowTilt.processInPlace(buf);
 
-inline double wrapPhase(double phase) {
-    phase = std::fmod(phase + kPi, kTwoPi);
-    if (phase < 0.0) phase += kTwoPi;
-    return phase - kPi;
-}
-
-/**
- * Estimates smooth spectral envelope using real-cepstrum low-time liftering.
- * Preserves vocal tract formant peaks when harmonic pitch is shifted.
- */
-void computeCepstralEnvelope(
-    const std::vector<double>& mag,
-    std::vector<double>& outEnv,
-    std::vector<std::complex<double>>& work,
-    int fftSize,
-    int lifterOrder
-) {
-    const int halfBins = fftSize / 2;
-    work.assign(fftSize, std::complex<double>(0.0, 0.0));
-
-    for (int k = 0; k <= halfBins; ++k) {
-        const double logMag = std::log(std::max(mag[k], 1e-6));
-        work[k] = std::complex<double>(logMag, 0.0);
-        if (k > 0 && k < halfBins) {
-            work[fftSize - k] = work[k];
-        }
-    }
-
-    // Real cepstrum via inverse FFT
-    fftInPlace(work, true);
-
-    // Low-time lifter with smooth cosine taper at the edge to avoid ringing
-    const int taper = std::min(6, lifterOrder / 3);
-    for (int q = lifterOrder; q <= fftSize - lifterOrder; ++q) {
-        work[q] = std::complex<double>(0.0, 0.0);
-    }
-    for (int d = 0; d < taper; ++d) {
-        const int idx = lifterOrder - taper + d;
-        if (idx > 0 && idx < halfBins) {
-            const double w = 0.5 * (1.0 + std::cos(kPi * static_cast<double>(d + 1) / static_cast<double>(taper + 1)));
-            work[idx] *= w;
-            work[fftSize - idx] *= w;
-        }
-    }
-
-    // Back to smooth log-magnitude spectrum
-    fftInPlace(work, false);
-
-    outEnv.resize(halfBins + 1);
-    for (int k = 0; k <= halfBins; ++k) {
-        outEnv[k] = std::exp(std::clamp(work[k].real(), -13.0, 6.0));
-    }
+    Biquad highTilt;
+    highTilt.setHighShelf(sampleRate, 2400.0, tiltDb * 0.65, 0.70710678);
+    highTilt.processInPlace(buf);
 }
 
 // ============================================================================
-// Formant-Preserving Residual Pitch Shifter (STFT Phase Vocoder + Cepstral Envelope)
-// Shifts harmonic pitch by pitchFactor WITHOUT moving the vocal-tract formants.
-// ============================================================================
-std::vector<float> pitchShiftPreserveFormants(
-    const std::vector<float>& input,
-    double pitchFactor,
-    int sampleRate
-) {
-    const int inLen = static_cast<int>(input.size());
-    if (inLen == 0 || std::abs(pitchFactor - 1.0) < 0.005) {
-        return input;
-    }
-
-    constexpr int kFftSize = 1024;
-    constexpr int kHop = kFftSize / 4; // 75% overlap
-    constexpr int kHalf = kFftSize / 2;
-
-    if (inLen < kFftSize) {
-        return input;
-    }
-
-    const int padLen = kFftSize;
-    std::vector<float> padded(inLen + 2 * padLen, 0.0f);
-    std::copy(input.begin(), input.end(), padded.begin() + padLen);
-
-    const int totalLen = static_cast<int>(padded.size());
-    std::vector<float> outAccum(totalLen, 0.0f);
-
-    // Square-root periodic Hanning window: 4x overlap sum(w^2) == 2.0 exactly
-    std::vector<double> window(kFftSize);
-    for (int i = 0; i < kFftSize; ++i) {
-        const double h = 0.5 * (1.0 - std::cos(kTwoPi * static_cast<double>(i) / static_cast<double>(kFftSize)));
-        window[i] = std::sqrt(h);
-    }
-
-    std::vector<double> expectedPhaseInc(kHalf + 1);
-    for (int k = 0; k <= kHalf; ++k) {
-        expectedPhaseInc[k] = kTwoPi * static_cast<double>(k) * static_cast<double>(kHop) / static_cast<double>(kFftSize);
-    }
-
-    const int lifterOrder = std::clamp(static_cast<int>(std::llround(static_cast<double>(sampleRate) / 880.0)), 16, 48);
-
-    std::vector<std::complex<double>> fftBuf(kFftSize);
-    std::vector<std::complex<double>> cepWork(kFftSize);
-    std::vector<double> inMag(kHalf + 1);
-    std::vector<double> inPhase(kHalf + 1);
-    std::vector<double> inFreq(kHalf + 1);
-    std::vector<double> outMag(kHalf + 1);
-    std::vector<double> outFreq(kHalf + 1);
-    std::vector<double> origEnv;
-    std::vector<double> shiftEnv;
-
-    std::vector<double> prevPhase(kHalf + 1, 0.0);
-    std::vector<double> sumPhase(kHalf + 1, 0.0);
-
-    for (int pos = 0; pos + kFftSize <= totalLen; pos += kHop) {
-        // Window + forward FFT
-        for (int i = 0; i < kFftSize; ++i) {
-            fftBuf[i] = std::complex<double>(static_cast<double>(padded[pos + i]) * window[i], 0.0);
-        }
-        fftInPlace(fftBuf, false);
-
-        // Magnitude + instantaneous frequency estimation
-        for (int k = 0; k <= kHalf; ++k) {
-            const double re = fftBuf[k].real();
-            const double im = fftBuf[k].imag();
-            const double m = std::hypot(re, im);
-            const double p = std::atan2(im, re);
-
-            inMag[k] = m;
-            inPhase[k] = p;
-
-            double delta = p - prevPhase[k] - expectedPhaseInc[k];
-            prevPhase[k] = p;
-            delta = wrapPhase(delta);
-
-            inFreq[k] = expectedPhaseInc[k] + delta;
-        }
-
-        // Capture original vocal-tract spectral envelope
-        computeCepstralEnvelope(inMag, origEnv, cepWork, kFftSize, lifterOrder);
-
-        // Rescale pitch bins by pitchFactor
-        std::fill(outMag.begin(), outMag.end(), 0.0);
-        std::fill(outFreq.begin(), outFreq.end(), 0.0);
-
-        for (int k = 0; k <= kHalf; ++k) {
-            const int targetBin = static_cast<int>(std::llround(static_cast<double>(k) * pitchFactor));
-            if (targetBin >= 0 && targetBin <= kHalf) {
-                // Keep strongest contributor when bins collide; avoids muddy cancellation
-                if (inMag[k] > outMag[targetBin]) {
-                    outFreq[targetBin] = inFreq[k] * pitchFactor;
-                }
-                outMag[targetBin] += inMag[k];
-            }
-        }
-
-        // Capture shifted harmonic envelope and restore original vocal-tract envelope
-        computeCepstralEnvelope(outMag, shiftEnv, cepWork, kFftSize, lifterOrder);
-        for (int k = 0; k <= kHalf; ++k) {
-            const double envGain = std::clamp(origEnv[k] / std::max(shiftEnv[k], 1e-5), 0.125, 8.0);
-            outMag[k] *= envGain;
-        }
-
-        // Phase accumulation & conjugate-symmetric spectrum assembly
-        for (int k = 0; k <= kHalf; ++k) {
-            const double freq = (outFreq[k] == 0.0 && outMag[k] > 0.0)
-                ? expectedPhaseInc[k]
-                : outFreq[k];
-            sumPhase[k] = wrapPhase(sumPhase[k] + freq);
-            fftBuf[k] = std::polar(outMag[k], sumPhase[k]);
-            if (k > 0 && k < kHalf) {
-                fftBuf[kFftSize - k] = std::conj(fftBuf[k]);
-            }
-        }
-        fftBuf[0] = std::complex<double>(outMag[0] * std::cos(sumPhase[0]), 0.0);
-        fftBuf[kHalf] = std::complex<double>(outMag[kHalf] * std::cos(sumPhase[kHalf]), 0.0);
-
-        // Inverse FFT + overlap-add synthesis
-        fftInPlace(fftBuf, true);
-        for (int i = 0; i < kFftSize; ++i) {
-            outAccum[pos + i] += static_cast<float>(fftBuf[i].real() * window[i]);
-        }
-    }
-
-    // Unity gain normalization (sum of squared sqrt-Hann windows at 4x overlap == 2.0)
-    std::vector<float> output(inLen, 0.0f);
-    for (int i = 0; i < inLen; ++i) {
-        output[i] = outAccum[padLen + i] * 0.5f;
-    }
-
-    return output;
-}
-
-// ============================================================================
-// Soft Normalizer + Smooth Tanh Knee Limiter
+// Transparent Soft Normalizer + Smooth Tanh Knee Limiter
 // ============================================================================
 void normalizeAndLimit(std::vector<float>& buf, bool normalize) {
     if (buf.empty()) return;
@@ -541,11 +374,10 @@ void normalizeAndLimit(std::vector<float>& buf, bool normalize) {
     if (normalize) {
         const float rms = static_cast<float>(std::sqrt(sumSq / static_cast<double>(buf.size())));
         if (rms > 0.008f) {
-            // Gentle loudness target (~ -16 dBFS RMS) bounded so quiet noise is never pumped
-            const float targetRms = 0.16f;
-            float gain = clampFloat(targetRms / rms, 0.65f, 2.2f);
-            // Don't excessively slam peak above soft limiter threshold
-            const float maxGainForHeadroom = 1.15f / peak;
+            // Balanced speech loudness (~ -15.5 dBFS RMS) without pumping quiet tails
+            const float targetRms = 0.17f;
+            float gain = clampFloat(targetRms / rms, 0.65f, 2.1f);
+            const float maxGainForHeadroom = 1.12f / peak;
             gain = std::min(gain, std::max(0.65f, maxGainForHeadroom));
             for (float& s : buf) {
                 s *= gain;
@@ -553,9 +385,9 @@ void normalizeAndLimit(std::vector<float>& buf, bool normalize) {
         }
     }
 
-    // Soft-knee limiter above threshold 0.78 -> asymptotic ceiling 0.95
-    constexpr float kThreshold = 0.78f;
-    constexpr float kCeiling = 0.95f;
+    // Soft-knee limiter above threshold 0.80 -> asymptotic ceiling 0.96
+    constexpr float kThreshold = 0.80f;
+    constexpr float kCeiling = 0.96f;
     constexpr float kHeadroom = kCeiling - kThreshold;
 
     for (float& s : buf) {
@@ -598,56 +430,62 @@ std::vector<float> NeuralDspEngine::processFloat(
         buf[i] = sanitizeSample(input[i]);
     }
 
-    // 1. Sub-sonic DC blocker (70 Hz Butterworth high-pass)
+    // 1. Sub-sonic DC & rumble blocker (80 Hz Butterworth high-pass)
     {
         Biquad dcBlock;
-        dcBlock.setHighPass(sampleRate, 70.0, 0.70710678);
+        dcBlock.setHighPass(sampleRate, 80.0, 0.70710678);
         dcBlock.processInPlace(buf);
     }
 
-    // 2. Vocal-tract formant shift (alpha) via anti-aliased cubic resampling
-    //    followed by Hanning-windowed WSOLA time-stretch by (alpha / speechRate).
-    //    Net result of Step 2: formants = alpha, pitch = alpha, duration = 1 / speechRate.
-    const bool needsFormantResample = std::abs(formantAlpha - 1.0) > 1e-3;
-    const double wsolaDurationFactor = formantAlpha / static_cast<double>(rate);
-    const bool needsWsola = std::abs(wsolaDurationFactor - 1.0) > 1e-3;
+    // 2. Clean, echo-free pitch shifting & tempo scaling:
+    //    - Anti-aliased cubic resample by pitchRatio (preserves full vertical phase coherence — ZERO echo!)
+    //    - SoundTouch-style short-overlap (8 ms) WSOLA stretch by (pitchRatio / rate) to restore exact duration
+    //      and apply speech-rate scaling cleanly.
+    //    - Completely bypassed when pitchRatio ~= 1.0 and rate ~= 1.0 for pure native neural clarity!
+    const bool needsPitchResample = std::abs(pitchRatio - 1.0) > 0.008;
+    const double wsolaDurationFactor = (needsPitchResample ? pitchRatio : 1.0) / static_cast<double>(rate);
+    const bool needsWsola = std::abs(wsolaDurationFactor - 1.0) > 0.015;
 
-    if (needsFormantResample) {
-        buf = resampleCubic(buf, formantAlpha, sampleRate);
+    if (needsPitchResample) {
+        buf = resampleCubic(buf, pitchRatio, sampleRate);
     }
     if (needsWsola) {
         buf = wsolaTimeStretch(buf, wsolaDurationFactor, sampleRate);
     }
 
-    // 3. Independent residual pitch shift (beta = pitchRatio / alpha) using
-    //    cepstral envelope-locked STFT phase vocoder.
-    //    Net result of Step 3: formants remain locked at alpha, pitch becomes pitchRatio!
-    const double residualPitchRatio = pitchRatio / formantAlpha;
-    if (std::abs(residualPitchRatio - 1.0) > 0.005) {
-        buf = pitchShiftPreserveFormants(buf, residualPitchRatio, sampleRate);
-    }
+    // 3. Minimum-phase formant tilt when formant diverges from pitch (zero STFT echo/muffling)
+    applyFormantTilt(buf, formantAlpha / pitchRatio, sampleRate);
 
-    // 4. Parametric Biquad EQ Filters
-    //    - Crystal Clarity: High-shelf at 4800 Hz (+0 to +9 dB, Q = 0.707)
-    //    - Warmth / Breathiness: Low-mid peak at 240 Hz (+0 to +6 dB, Q = 1.1)
-    //      blended with subtle soft-air sheen at 7500 Hz (+0 to +3.0 dB, Q = 0.85)
-    if (clarity > 0.005f) {
-        Biquad clarityShelf;
-        clarityShelf.setHighShelf(sampleRate, 4800.0, static_cast<double>(clarity) * 9.0, 0.70710678);
-        clarityShelf.processInPlace(buf);
-    }
-
+    // 4. Speech-Intelligibility Parametric Biquad EQ
+    //    - Warmth / Breathiness: gentle warm body at 220 Hz (+0..+2.8 dB) + subtle anti-boxy dip
+    //      at 380 Hz (-0..-1.8 dB to prevent "closed mouth" mud) + soft air at 7500 Hz (+0..+2.5 dB)
+    //    - Crystal Clarity: presence articulation peak at 2900 Hz (+0..+3.5 dB, Q=1.0)
+    //      + crisp open-air high-shelf at 5200 Hz (+0..+5.5 dB, Q=0.707)
     if (warmth > 0.005f) {
-        Biquad warmthPeak;
-        warmthPeak.setPeakingEQ(sampleRate, 240.0, static_cast<double>(warmth) * 6.0, 1.1);
-        warmthPeak.processInPlace(buf);
+        Biquad bodyPeak;
+        bodyPeak.setPeakingEQ(sampleRate, 220.0, static_cast<double>(warmth) * 2.8, 0.9);
+        bodyPeak.processInPlace(buf);
+
+        Biquad deMud;
+        deMud.setPeakingEQ(sampleRate, 400.0, static_cast<double>(warmth) * -2.5, 1.3);
+        deMud.processInPlace(buf);
 
         Biquad airSheen;
-        airSheen.setHighShelf(sampleRate, 7500.0, static_cast<double>(warmth) * 3.0, 0.85);
+        airSheen.setHighShelf(sampleRate, 7500.0, static_cast<double>(warmth) * 2.5, 0.70710678);
         airSheen.processInPlace(buf);
     }
 
-    // 5. Soft normalizer + tanh knee limiter to prevent clipping under stacked boosts
+    if (clarity > 0.005f) {
+        Biquad presencePeak;
+        presencePeak.setPeakingEQ(sampleRate, 2900.0, static_cast<double>(clarity) * 3.5, 1.0);
+        presencePeak.processInPlace(buf);
+
+        Biquad clarityShelf;
+        clarityShelf.setHighShelf(sampleRate, 5200.0, static_cast<double>(clarity) * 5.5, 0.70710678);
+        clarityShelf.processInPlace(buf);
+    }
+
+    // 5. Transparent normalizer + soft-knee limiter
     normalizeAndLimit(buf, rawParams.normalize);
 
     return buf;

@@ -21,7 +21,7 @@ NeuralKidTTS/app/libs/sherpa-onnx.aar
 
 ## 2. Voice Models (`app/src/main/assets/models/`)
 
-All 7 built-in voices are powered by **6 distinct free Piper VITS models** sharing **one** `espeak-ng-data/` dictionary inside `base_voice/` (no duplicate dictionary bytes):
+All 8 built-in voices are powered by **7 distinct free Piper VITS models** sharing **one** `espeak-ng-data/` dictionary inside `base_voice/` (includes both English and Hindi `hi_dict` with no duplicate dictionary bytes):
 
 | Folder | Model Archive (`tts-models` release) | Voice Slots |
 |---|---|---|
@@ -31,6 +31,7 @@ All 7 built-in voices are powered by **6 distinct free Piper VITS models** shari
 | `models/us_lessac/` | `vits-piper-en_US-lessac-medium-int8.tar.bz2` | **Rachel** (Studio Clear) |
 | `models/us_joe/` | `vits-piper-en_US-joe-medium-int8.tar.bz2` | **Mark** (Casual Podcaster) |
 | `models/gb_northern/` | `vits-piper-en_GB-northern_english_male-medium-int8.tar.bz2` | **Clyde** (Cinematic Bass, `-12%` base pitch) |
+| `models/hi_priyamvada/` | `vits-piper-hi_IN-priyamvada-medium.tar.bz2` | **Priyamvada** (Hindi Natural Female, full `fp32` AI4Bharat IndicNLP) |
 
 Quick setup command:
 
@@ -39,19 +40,20 @@ BASE_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models"
 ASSETS_ROOT="app/src/main/assets/models"
 mkdir -p "$ASSETS_ROOT/base_voice" /tmp/nk_models
 
-# 1. Base model + shared espeak-ng-data (used by Emily, Leo, and shared dictionary)
+# 1. Base model + shared espeak-ng-data (used by Emily, Leo, and shared dictionary including hi_dict)
 curl -fL -o /tmp/nk_models/jenny.tar.bz2 "$BASE_URL/vits-piper-en_GB-jenny_dioco-medium.tar.bz2"
 tar -xjf /tmp/nk_models/jenny.tar.bz2 -C /tmp/nk_models
 cp -r /tmp/nk_models/vits-piper-en_GB-jenny_dioco-medium/* "$ASSETS_ROOT/base_voice/"
 rm -f "$ASSETS_ROOT/base_voice/README.md"
 
-# 2. Five distinct int8 models (reuse espeak-ng-data from base_voice)
+# 2. Five distinct English int8 models + full fp32 Hindi female model (reuse espeak-ng-data from base_voice)
 for pair in \
   "vits-piper-en_GB-vctk-medium-int8.tar.bz2:vctk_ie" \
   "vits-piper-en_US-ryan-medium-int8.tar.bz2:us_ryan" \
   "vits-piper-en_US-lessac-medium-int8.tar.bz2:us_lessac" \
   "vits-piper-en_US-joe-medium-int8.tar.bz2:us_joe" \
-  "vits-piper-en_GB-northern_english_male-medium-int8.tar.bz2:gb_northern"; do
+  "vits-piper-en_GB-northern_english_male-medium-int8.tar.bz2:gb_northern" \
+  "vits-piper-hi_IN-priyamvada-medium.tar.bz2:hi_priyamvada"; do
   archive="${pair%%:*}"
   target="${pair##*:}"
   folder="${archive%.tar.bz2}"

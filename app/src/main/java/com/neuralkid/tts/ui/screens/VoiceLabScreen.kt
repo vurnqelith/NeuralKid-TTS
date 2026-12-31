@@ -246,7 +246,7 @@ fun VoiceLabScreen(
 
                 PrecisionParameterControl(
                     label = "Crystal Clarity",
-                    subtitle = "4.8 kHz high-shelf EQ (+0 to +9 dB, Q=0.707) articulation boost",
+                    subtitle = "2.9 kHz presence (+0..+3.5 dB) + 5.2 kHz open-air shelf (+0..+5.5 dB)",
                     value = draft.clarityPct,
                     valueRange = VoiceParameterRanges.CLARITY_MIN..VoiceParameterRanges.CLARITY_MAX,
                     unit = "%",
@@ -258,7 +258,7 @@ fun VoiceLabScreen(
 
                 PrecisionParameterControl(
                     label = "Warmth / Breathiness",
-                    subtitle = "240 Hz chest resonance (+0..+6 dB) + soft 7.5 kHz air sheen",
+                    subtitle = "Gentle 220 Hz body (+0..+2.8 dB), -380 Hz de-mud & 7.5 kHz air",
                     value = draft.warmthPct,
                     valueRange = VoiceParameterRanges.WARMTH_MIN..VoiceParameterRanges.WARMTH_MAX,
                     unit = "%",

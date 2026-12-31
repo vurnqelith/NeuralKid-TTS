@@ -58,6 +58,13 @@ class NeuralTtsService : TextToSpeechService() {
                     else -> TextToSpeech.LANG_AVAILABLE
                 }
             }
+            "hi", "hin" -> {
+                val c = country?.uppercase(Locale.ROOT).orEmpty()
+                when (c) {
+                    "IN", "IND" -> TextToSpeech.LANG_COUNTRY_AVAILABLE
+                    else -> TextToSpeech.LANG_AVAILABLE
+                }
+            }
             else -> TextToSpeech.LANG_NOT_SUPPORTED
         }
     }

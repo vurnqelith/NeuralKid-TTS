@@ -14,7 +14,7 @@ class CheckVoiceDataActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val availableVoices = arrayListOf("eng-GBR", "eng-IRL")
+        val availableVoices = arrayListOf("eng-IRL", "eng-GBR", "eng-USA", "hin-IND")
         val unavailableVoices = arrayListOf<String>()
 
         val resultIntent = Intent().apply {

@@ -11,28 +11,27 @@ namespace neuralkid {
  * All fields are clamped internally to safe bounds before processing.
  */
 struct DspParams {
-    float pitchSemitones = 0.0f;   // [-12.0, +12.0] semitones (independent of formants)
-    float formantShiftPct = 0.0f;  // [-50.0, +50.0] % vocal-tract shift (+ = younger/smaller)
+    float pitchSemitones = 0.0f;   // [-12.0, +12.0] semitones
+    float formantShiftPct = 0.0f;  // [-50.0, +50.0] % vocal-tract tilt / timbre shift
     float speechRate = 1.0f;       // [0.50, 2.00] tempo multiplier (pitch-preserving)
-    float clarity = 0.0f;          // [0.0, 1.0] High-shelf at 4800 Hz (+0..+9 dB, Q=0.707)
-    float warmth = 0.0f;           // [0.0, 1.0] Low-mid peak at 240 Hz (+0..+6 dB) + air sheen at 7500 Hz
-    bool normalize = true;         // Soft RMS/peak leveling before soft limiter
+    float clarity = 0.0f;          // [0.0, 1.0] Presence peak (2.9 kHz) + high-shelf air (5.2 kHz)
+    float warmth = 0.0f;           // [0.0, 1.0] Gentle body (220 Hz) + anti-boxy dip (380 Hz) + soft air (7.5 kHz)
+    bool normalize = true;         // Adaptive RMS/peak leveling before transparent soft limiter
 };
 
 /**
- * Self-contained, thread-safe (stateless per call) C++17 audio processor.
+ * Self-contained, thread-safe (stateless per call) C++17 speech DSP processor.
  *
- * Pipeline:
- *   1. Sub-sonic DC block (70 Hz Butterworth high-pass)
- *   2. Vocal tract / formant shift (alpha) via anti-aliased cubic resampling
- *      + Hanning-windowed WSOLA time-stretch by (alpha / speechRate) to preserve
- *        natural duration and apply pitch-preserving tempo scaling
- *   3. Independent residual pitch shift (beta = pitchRatio / alpha) using a
- *      radix-2 STFT phase vocoder with cepstral spectral-envelope locking
- *      (eliminates "chipmunk" artifacts when pitch and formant move independently)
- *   4. Parametric Biquad EQ (Crystal Clarity 4800 Hz high-shelf, Warmth 240 Hz peak
- *      + 7500 Hz soft-air sheen)
- *   5. Adaptive normalizer + tanh soft-knee limiter (no clipping)
+ * Engineered for crystal-clear, echo-free, open-mouth speech intelligibility:
+ *   1. 80 Hz Butterworth high-pass DC & sub-sonic rumble remover
+ *   2. Phase-coherent time-domain pitch shifting via anti-aliased Catmull-Rom cubic
+ *      resampling + SoundTouch-style short-overlap (8 ms) WSOLA time-stretching.
+ *      (Replaces the legacy unlocked STFT phase vocoder which caused hollow echo/reverb.)
+ *   3. Minimum-phase spectral-tilt formant shaping when formant differs from pitch
+ *      (zero phase smearing, zero ringing, zero echoing)
+ *   4. Speech-intelligibility Biquad EQ (presence articulation at 2.9 kHz, air shelf at
+ *      5.2 kHz, de-boxy cut at 380 Hz, gentle warm body at 220 Hz)
+ *   5. Adaptive normalizer + transparent soft-knee limiter (zero clipping)
  */
 class NeuralDspEngine {
 public:

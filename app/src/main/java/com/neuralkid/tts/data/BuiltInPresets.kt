@@ -6,8 +6,9 @@ package com.neuralkid.tts.data
  * - Slots 3–6: International English (Adam, Rachel, Mark, Clyde)
  * - Slot 7: Existing 7th voice (Leo) kept 100% untouched in model, ID, and audio pipeline.
  *
- * Every slot 1–6 maps to a genuinely distinct underlying voice model or speaker ID
- * (no duplicate aliases).
+ * Voices 1, 2, 4, and 5 run at pure native model pitch/rate (zero resampling/WSOLA on Default
+ * persona) for studio-grade crystal clarity. Voices 3 & 6 pair matched formant/pitch ratios
+ * with de-muddied presence EQ for open, resonant baritone/bass speech.
  */
 object BuiltInPresets {
 
@@ -25,8 +26,8 @@ object BuiltInPresets {
             formantShiftPct = 0.0f,
             speechRate = 1.00f,
             prosodyScale = 1.12f,
-            clarityPct = 58.0f,
-            warmthPct = 58.0f,
+            clarityPct = 62.0f,
+            warmthPct = 28.0f,
             speakerId = 97,
             modelSource = VoiceModelSource.BASE_ASSET,
             bundledModelDirName = "vctk_ie",
@@ -35,18 +36,18 @@ object BuiltInPresets {
             isBuiltIn = true,
             samplePhrase = "Good evening! Pull up a chair by the fire... and I'll tell you a grand story from the green hills of Ireland."
         ),
-        // 2. Emily — Irish Melodic (en-IE Female: en_GB-jenny_dioco-medium, Irish/UK female dataset)
+        // 2. Emily — Irish Melodic (en-IE Female: en_GB-jenny_dioco-medium, pure native pitch/rate for max clarity)
         VoiceProfile(
             id = "emily_irish_melodic",
             name = "Emily",
             subtitle = "Irish Melodic · en-IE Female",
             description = "Expressive, musical Irish English female voice with clear, friendly articulation.",
-            pitchSemitones = 0.5f,
-            formantShiftPct = 2.0f,
+            pitchSemitones = 0.0f,
+            formantShiftPct = 0.0f,
             speechRate = 1.00f,
             prosodyScale = 1.10f,
-            clarityPct = 65.0f,
-            warmthPct = 45.0f,
+            clarityPct = 60.0f,
+            warmthPct = 25.0f,
             speakerId = 0,
             modelSource = VoiceModelSource.BASE_ASSET,
             bundledModelDirName = "base_voice",
@@ -55,18 +56,18 @@ object BuiltInPresets {
             isBuiltIn = true,
             samplePhrase = "Hello there! It's a lovely bright morning, and I'm ready to read anything aloud for you, completely offline."
         ),
-        // 3. Adam — Deep Baritone (en-US Male: en_US-ryan-medium-int8, -8% base pitch = -1.44 st)
+        // 3. Adam — Deep Baritone (en-US Male: en_US-ryan-medium-int8, -8% base pitch = -1.44 st, matched formant)
         VoiceProfile(
             id = "adam_deep_baritone",
             name = "Adam",
             subtitle = "Deep Baritone · en-US Male",
             description = "Deep, authoritative American male voice (-8% base pitch) with rich, resonant baritone tone.",
             pitchSemitones = -1.44f,
-            formantShiftPct = -3.0f,
+            formantShiftPct = -8.0f,
             speechRate = 1.00f,
             prosodyScale = 1.08f,
-            clarityPct = 55.0f,
-            warmthPct = 65.0f,
+            clarityPct = 64.0f,
+            warmthPct = 35.0f,
             speakerId = 0,
             modelSource = VoiceModelSource.BASE_ASSET,
             bundledModelDirName = "us_ryan",
@@ -85,8 +86,8 @@ object BuiltInPresets {
             formantShiftPct = 0.0f,
             speechRate = 1.00f,
             prosodyScale = 1.05f,
-            clarityPct = 68.0f,
-            warmthPct = 38.0f,
+            clarityPct = 65.0f,
+            warmthPct = 20.0f,
             speakerId = 0,
             modelSource = VoiceModelSource.BASE_ASSET,
             bundledModelDirName = "us_lessac",
@@ -105,8 +106,8 @@ object BuiltInPresets {
             formantShiftPct = 0.0f,
             speechRate = 1.00f,
             prosodyScale = 1.04f,
-            clarityPct = 52.0f,
-            warmthPct = 52.0f,
+            clarityPct = 60.0f,
+            warmthPct = 28.0f,
             speakerId = 0,
             modelSource = VoiceModelSource.BASE_ASSET,
             bundledModelDirName = "us_joe",
@@ -122,11 +123,11 @@ object BuiltInPresets {
             subtitle = "Cinematic Bass · en-GB Deep Male",
             description = "Heavy, dramatic low-register voice (-12% base pitch) with deliberate cinematic pacing.",
             pitchSemitones = -2.21f,
-            formantShiftPct = -6.0f,
+            formantShiftPct = -12.0f,
             speechRate = 0.94f,
             prosodyScale = 1.15f,
-            clarityPct = 50.0f,
-            warmthPct = 78.0f,
+            clarityPct = 62.0f,
+            warmthPct = 40.0f,
             speakerId = 0,
             modelSource = VoiceModelSource.BASE_ASSET,
             bundledModelDirName = "gb_northern",
@@ -155,6 +156,66 @@ object BuiltInPresets {
             isBuiltIn = true,
             isProtectedOriginal = true,
             samplePhrase = "Hey buddy! My blue rocket ship is all fueled up and zooming straight to the moon!"
+        ),
+        // 8. Priyamvada — Best Free Offline Hindi Female (hi_IN-priyamvada-medium, full fp32, AI4Bharat IndicNLP)
+        VoiceProfile(
+            id = "priyamvada_hindi_female",
+            name = "Priyamvada",
+            subtitle = "Hindi Natural · hi-IN Female",
+            description = "Studio-quality, warm, crystal-clear Hindi female voice (full fp32 AI4Bharat IndicNLP model).",
+            pitchSemitones = 0.0f,
+            formantShiftPct = 0.0f,
+            speechRate = 1.00f,
+            prosodyScale = 1.08f,
+            clarityPct = 62.0f,
+            warmthPct = 20.0f,
+            speakerId = 0,
+            modelSource = VoiceModelSource.BASE_ASSET,
+            bundledModelDirName = "hi_priyamvada",
+            localeTag = "hi-IN",
+            accentColorHex = 0xFFEA580C,
+            isBuiltIn = true,
+            samplePhrase = "नमस्ते! मैं प्रियम्वदा हूँ। मैं पूरी तरह ऑफ़लाइन और बिल्कुल साफ़ आवाज़ में आपके लिए पढ़ सकती हूँ।"
+        ),
+        // 9. Maya — 4–5yo Girl Child (English Crystal Clear, full fp32 base_voice, matched formant/pitch for zero echo)
+        VoiceProfile(
+            id = "maya_4_5yo_girl_clear",
+            name = "Maya",
+            subtitle = "4–5yo Girl Child · Crystal Clear",
+            description = "Sweet, open, crystal-clear 4–5 year old English girl voice (full fp32, zero-echo matched formant).",
+            pitchSemitones = 3.8f,
+            formantShiftPct = 24.0f,
+            speechRate = 1.02f,
+            prosodyScale = 1.12f,
+            clarityPct = 84.0f,
+            warmthPct = 20.0f,
+            speakerId = 0,
+            modelSource = VoiceModelSource.BASE_ASSET,
+            bundledModelDirName = "base_voice",
+            localeTag = "en-GB",
+            accentColorHex = 0xFFEC4899,
+            isBuiltIn = true,
+            samplePhrase = "Hi! I'm Maya! Look at the bright blue sky today... let's read a wonderful story together!"
+        ),
+        // 10. Ananya — 4–5yo Girl Child (Hindi Crystal Clear, full fp32 hi_priyamvada, matched formant/pitch)
+        VoiceProfile(
+            id = "ananya_4_5yo_girl_hindi",
+            name = "Ananya",
+            subtitle = "4–5yo Girl Child · Hindi Clear",
+            description = "Sweet, bright, crystal-clear 4–5 year old Hindi girl voice (full fp32, zero-echo matched formant).",
+            pitchSemitones = 3.8f,
+            formantShiftPct = 24.0f,
+            speechRate = 1.02f,
+            prosodyScale = 1.12f,
+            clarityPct = 82.0f,
+            warmthPct = 18.0f,
+            speakerId = 0,
+            modelSource = VoiceModelSource.BASE_ASSET,
+            bundledModelDirName = "hi_priyamvada",
+            localeTag = "hi-IN",
+            accentColorHex = 0xFFF43F5E,
+            isBuiltIn = true,
+            samplePhrase = "नमस्ते! मैं अनन्या हूँ। चलो आज एक प्यारी सी कहानी बिल्कुल साफ़ आवाज़ में सुनते हैं!"
         )
     )
 

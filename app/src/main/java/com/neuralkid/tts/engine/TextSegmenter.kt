@@ -90,9 +90,9 @@ object TextSegmenter {
                     continue
                 }
 
-                // Check for strong sentence termination
+                // Check for strong sentence termination (English + Hindi Devanagari danda `।` / `॥`)
                 val isStrongBoundary = when (ch) {
-                    '!', '?' -> (isLastChar || nextChar.isWhitespace() || nextChar == '"' || nextChar == '\'')
+                    '!', '?', '।', '॥' -> (isLastChar || nextChar.isWhitespace() || nextChar == '"' || nextChar == '\'')
                     '.' -> {
                         val isEndOrSpace = (isLastChar || nextChar.isWhitespace() || nextChar == '"' || nextChar == '\'')
                         val isEllipsis = (i + 1 < trimmedPara.length && trimmedPara[i + 1] == '.') ||
@@ -115,8 +115,8 @@ object TextSegmenter {
 
                 val isHardLengthBreak = buffer.length >= maxClauseChars &&
                     ch.isWhitespace() &&
-                    (trimmedPara.indexOfAny(charArrayOf('.', '!', '?'), i) - i > 20 ||
-                        trimmedPara.indexOfAny(charArrayOf('.', '!', '?'), i) < 0)
+                    (trimmedPara.indexOfAny(charArrayOf('.', '!', '?', '।', '॥'), i) - i > 20 ||
+                        trimmedPara.indexOfAny(charArrayOf('.', '!', '?', '।', '॥'), i) < 0)
 
                 when {
                     isStrongBoundary -> {
