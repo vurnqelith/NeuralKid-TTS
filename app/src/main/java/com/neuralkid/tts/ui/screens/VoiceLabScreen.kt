@@ -26,12 +26,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,15 +41,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.neuralkid.tts.data.VoiceParameterRanges
+import com.neuralkid.tts.data.VoicePersona
+import com.neuralkid.tts.data.VoicePersonas
 import com.neuralkid.tts.data.VoiceProfile
 import com.neuralkid.tts.ui.components.PrecisionParameterControl
+import com.neuralkid.tts.ui.components.VoicePersonaDropdownRow
 import com.neuralkid.tts.ui.components.WaveformVisualizer
 
 private val SAMPLE_PROMPTS = listOf(
-    "Story" to "Once upon a time, under a silver moon, a curious little owl discovered a secret garden.",
+    "Story" to "Once upon a time, under a silver moon... a curious little owl discovered a secret garden.",
     "Daily" to "Good morning! Remember to grab your umbrella, because there's a gentle breeze outside.",
     "Crisp" to "Peter Piper picked a peck of crisp apples, speaking every syllable bright and clear."
 )
@@ -58,12 +62,14 @@ private val SAMPLE_PROMPTS = listOf(
 fun VoiceLabScreen(
     allVoices: List<VoiceProfile>,
     baseVoice: VoiceProfile,
+    selectedPersona: VoicePersona,
     draft: VoiceProfile,
     sampleText: String,
     isPlaying: Boolean,
     playingVoiceId: String?,
     amplitudeLevel: Float,
     onSelectBaseVoice: (VoiceProfile) -> Unit,
+    onSelectPersona: (VoicePersona) -> Unit,
     onTextChange: (String) -> Unit,
     onPlayToggle: () -> Unit,
     onPitchChange: (Float) -> Unit,
@@ -86,31 +92,33 @@ fun VoiceLabScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Base preset selector strip
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = "Base Profile",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Side-by-side Voice & Persona / Tone dropdowns
+        VoicePersonaDropdownRow(
+            voices = allVoices,
+            selectedVoice = baseVoice,
+            personas = VoicePersonas.ALL,
+            selectedPersona = selectedPersona,
+            onVoiceSelected = onSelectBaseVoice,
+            onPersonaSelected = onSelectPersona
+        )
+
+        if (baseVoice.isProtectedOriginal) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFFE0F2FE),
+                border = BorderStroke(1.dp, Color(0xFF7DD3FC)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                allVoices.forEach { voice ->
-                    FilterChip(
-                        selected = voice.id == baseVoice.id,
-                        onClick = { onSelectBaseVoice(voice) },
-                        label = { Text(voice.name) }
-                    )
-                }
+                Text(
+                    text = "Voice 7 (${baseVoice.name}) is kept untouched in its original crystal-clear baseline. Slider tweaks stay temporary until saved as a new custom voice.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF0C4A6E),
+                    modifier = Modifier.padding(12.dp)
+                )
             }
         }
 
-        // Live preview card with text box + waveform + play/stop
+        // Live preview card with text box + waveform + Preview Voice button
         Card(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -161,7 +169,10 @@ fun VoiceLabScreen(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (isLabPlaying) "Stop Audio Preview" else "Play Live Preview")
+                    Text(
+                        if (isLabPlaying) "Stop Audio Preview"
+                        else "Preview Voice (${baseVoice.name} · ${selectedPersona.name})"
+                    )
                 }
             }
         }

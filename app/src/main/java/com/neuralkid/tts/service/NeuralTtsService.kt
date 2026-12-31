@@ -9,6 +9,7 @@ import android.speech.tts.Voice
 import android.util.Log
 import com.neuralkid.tts.NeuralKidApp
 import com.neuralkid.tts.audio.DspProcessor
+import com.neuralkid.tts.data.VoicePersona
 import com.neuralkid.tts.data.VoiceProfile
 import com.neuralkid.tts.engine.SherpaTtsEngineManager
 import com.neuralkid.tts.engine.TextSegmenter
@@ -22,9 +23,10 @@ import kotlin.math.ln
  *
  * Registered via `android.intent.action.TTS_SERVICE` in AndroidManifest.xml.
  * Supports:
- * - Live switching to whichever default voice profile is active in `VoiceRepository`.
- * - Breath-group sentence/clause segmentation for natural Irish/child cadence.
- * - Real-time native C++17 DSP processing (formant, pitch, tempo, EQ, limiter).
+ * - Live switching to whichever Voice + Persona combination is active in `VoiceRepository`.
+ * - Accurate `en-IE`, `en-US`, and `en-GB` locale advertisement.
+ * - Sentence/ellipsis breath-group chunking with timed persona pauses.
+ * - Real-time native C++17 DSP processing (keeps Voice 7 untouched on Default persona).
  * - Immediate `onStop()` interruption via atomic cancellation flag.
  */
 class NeuralTtsService : TextToSpeechService() {
@@ -48,12 +50,11 @@ class NeuralTtsService : TextToSpeechService() {
     override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int {
         if (lang.isNullOrBlank()) return TextToSpeech.LANG_NOT_SUPPORTED
         val normalized = lang.lowercase(Locale.ROOT)
-        return when {
-            normalized == "en" || normalized == "eng" -> {
+        return when (normalized) {
+            "en", "eng" -> {
                 val c = country?.uppercase(Locale.ROOT).orEmpty()
-                when {
-                    c == "GB" || c == "GBR" || c == "IE" || c == "IRL" -> TextToSpeech.LANG_COUNTRY_AVAILABLE
-                    c.isNotEmpty() -> TextToSpeech.LANG_AVAILABLE
+                when (c) {
+                    "IE", "IRL", "GB", "GBR", "US", "USA" -> TextToSpeech.LANG_COUNTRY_AVAILABLE
                     else -> TextToSpeech.LANG_AVAILABLE
                 }
             }
@@ -61,7 +62,7 @@ class NeuralTtsService : TextToSpeechService() {
         }
     }
 
-    override fun onGetLanguage(): Array<String> = arrayOf(currentLanguage, "GBR", "")
+    override fun onGetLanguage(): Array<String> = arrayOf(currentLanguage, "IRL", "")
 
     override fun onLoadLanguage(lang: String?, country: String?, variant: String?): Int {
         val status = onIsLanguageAvailable(lang, country, variant)
@@ -74,9 +75,10 @@ class NeuralTtsService : TextToSpeechService() {
     override fun onGetVoices(): MutableList<Voice> {
         val profiles = runBlocking { app.voiceRepository.getAllVoices() }
         return profiles.map { profile ->
+            val locale = Locale.forLanguageTag(profile.localeTag.ifBlank { "en-GB" })
             Voice(
                 profile.id,
-                Locale("en", if (profile.id.contains("irish")) "IE" else "GB"),
+                locale,
                 Voice.QUALITY_VERY_HIGH,
                 Voice.LATENCY_NORMAL,
                 false,
@@ -123,17 +125,23 @@ class NeuralTtsService : TextToSpeechService() {
             return
         }
 
-        // Resolve requested voice, falling back immediately to the user's selected default voice
-        val profile = resolveProfileForRequest(request)
+        // Resolve requested voice + active speaking persona
+        val (profile, persona) = resolveProfileAndPersona(request)
 
         // Android system TTS settings supply speechRate (100 = 1.0x) and pitch (100 = 1.0x)
         val systemRateMultiplier = (request.speechRate.takeIf { it > 0 } ?: 100) / 100.0f
         val systemPitchRatio = ((request.pitch.takeIf { it > 0 } ?: 100) / 100.0f).coerceIn(0.5f, 2.0f)
         val systemPitchOffsetSt = (12.0 * ln(systemPitchRatio.toDouble()) / ln(2.0)).toFloat()
 
+        // Default / Natural persona leaves the voice's baseline audio pipeline completely untouched.
+        val combinedRateMultiplier = systemRateMultiplier * (if (persona.isDefault) 1.0f else persona.rateMultiplier)
+        val combinedPitchOffsetSt = systemPitchOffsetSt + (if (persona.isDefault) 0.0f else persona.pitchOffsetSemitones)
+        val pauseConfig = if (persona.isDefault) null else persona.pauseConfig
+
         val segments = TextSegmenter.segment(
             rawText = text,
-            prosodyScale = profile.prosodyScale
+            prosodyScale = profile.prosodyScale,
+            pauseConfig = pauseConfig
         )
         if (segments.isEmpty()) {
             callback.start(SherpaTtsEngineManager.DEFAULT_SAMPLE_RATE, AudioFormat.ENCODING_PCM_16BIT, 1)
@@ -195,8 +203,8 @@ class NeuralTtsService : TextToSpeechService() {
                     samples = generated.samples,
                     sampleRate = sampleRate,
                     profile = profile,
-                    externalRateMultiplier = systemRateMultiplier,
-                    externalPitchOffsetSemitones = systemPitchOffsetSt
+                    externalRateMultiplier = combinedRateMultiplier,
+                    externalPitchOffsetSemitones = combinedPitchOffsetSt
                 )
 
                 if (isStopped.get()) {
@@ -208,7 +216,7 @@ class NeuralTtsService : TextToSpeechService() {
                     return
                 }
 
-                // Append natural breath-group pause silence scaled by prosody setting
+                // Append exact timed pause silence for the active Persona (or default prosody pauses)
                 if (segment.trailingPauseMs > 0 && !isStopped.get()) {
                     val effectivePauseMs = (segment.trailingPauseMs / systemRateMultiplier.coerceIn(0.6f, 1.8f)).toInt()
                     val silenceBytes = ((activeSampleRate * (effectivePauseMs / 1000.0)).toInt() * 2).coerceAtLeast(0)
@@ -241,12 +249,14 @@ class NeuralTtsService : TextToSpeechService() {
         }
     }
 
-    private fun resolveProfileForRequest(request: SynthesisRequest): VoiceProfile = runBlocking {
+    private fun resolveProfileAndPersona(request: SynthesisRequest): Pair<VoiceProfile, VoicePersona> = runBlocking {
         val defaultProfile = app.voiceRepository.getDefaultVoice()
+        val persona = app.voiceRepository.getDefaultPersona()
         val requestedName = request.voiceName
-        if (requestedName.isNullOrBlank()) return@runBlocking defaultProfile
+        if (requestedName.isNullOrBlank()) return@runBlocking defaultProfile to persona
         val all = app.voiceRepository.getAllVoices()
-        all.firstOrNull { it.id == requestedName } ?: defaultProfile
+        val profile = all.firstOrNull { it.id == requestedName } ?: defaultProfile
+        profile to persona
     }
 
     private fun streamBytes(callback: SynthesisCallback, pcmBytes: ByteArray): Boolean {

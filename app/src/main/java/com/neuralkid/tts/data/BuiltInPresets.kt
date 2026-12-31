@@ -1,104 +1,141 @@
 package com.neuralkid.tts.data
 
 /**
- * The 7 carefully tuned offline voice presets powered by the bundled
- * British/Irish-compatible Piper VITS base model + native C++17 DSP engine.
+ * The 7 distinct offline voices:
+ * - Slots 1–2: Irish English (Connor & Emily)
+ * - Slots 3–6: International English (Adam, Rachel, Mark, Clyde)
+ * - Slot 7: Existing 7th voice (Leo) kept 100% untouched in model, ID, and audio pipeline.
+ *
+ * Every slot 1–6 maps to a genuinely distinct underlying voice model or speaker ID
+ * (no duplicate aliases).
  */
 object BuiltInPresets {
 
-    const val DEFAULT_VOICE_ID = "emily_irish_natural"
+    const val DEFAULT_VOICE_ID = "connor_irish_storyteller"
+    const val PROTECTED_ORIGINAL_VOICE_ID = "leo_4yo_boy"
 
     val ALL: List<VoiceProfile> = listOf(
+        // 1. Connor — Irish Storyteller (en-IE Male: VCTK p245, Dublin Irish male, sid=97)
         VoiceProfile(
-            id = "emily_irish_natural",
+            id = "connor_irish_storyteller",
+            name = "Connor",
+            subtitle = "Irish Storyteller · en-IE Male",
+            description = "Warm, melodic Irish English male voice (Dublin VCTK p245) with natural lilt and engaging cadence.",
+            pitchSemitones = 0.0f,
+            formantShiftPct = 0.0f,
+            speechRate = 1.00f,
+            prosodyScale = 1.12f,
+            clarityPct = 58.0f,
+            warmthPct = 58.0f,
+            speakerId = 97,
+            modelSource = VoiceModelSource.BASE_ASSET,
+            bundledModelDirName = "vctk_ie",
+            localeTag = "en-IE",
+            accentColorHex = 0xFF047857,
+            isBuiltIn = true,
+            samplePhrase = "Good evening! Pull up a chair by the fire... and I'll tell you a grand story from the green hills of Ireland."
+        ),
+        // 2. Emily — Irish Melodic (en-IE Female: en_GB-jenny_dioco-medium, Irish/UK female dataset)
+        VoiceProfile(
+            id = "emily_irish_melodic",
             name = "Emily",
-            subtitle = "Irish Natural",
-            description = "Natural, warm, crisp Irish-style lilt with balanced breath pauses.",
+            subtitle = "Irish Melodic · en-IE Female",
+            description = "Expressive, musical Irish English female voice with clear, friendly articulation.",
             pitchSemitones = 0.5f,
             formantShiftPct = 2.0f,
             speechRate = 1.00f,
             prosodyScale = 1.10f,
             clarityPct = 65.0f,
             warmthPct = 45.0f,
+            speakerId = 0,
+            modelSource = VoiceModelSource.BASE_ASSET,
+            bundledModelDirName = "base_voice",
+            localeTag = "en-IE",
             accentColorHex = 0xFF0F766E,
             isBuiltIn = true,
-            samplePhrase = "Hello there! It's a lovely morning, and I'm ready to read anything aloud for you, completely offline."
+            samplePhrase = "Hello there! It's a lovely bright morning, and I'm ready to read anything aloud for you, completely offline."
         ),
+        // 3. Adam — Deep Baritone (en-US Male: en_US-ryan-medium-int8, -8% base pitch = -1.44 st)
         VoiceProfile(
-            id = "lily_3yo_sweet",
-            name = "Lily",
-            subtitle = "3yo Baby Girl · Sweet & Bright",
-            description = "Cheerful toddler timbre with lifted vocal tract and gentle warmth.",
-            pitchSemitones = 5.5f,
-            formantShiftPct = 28.0f,
-            speechRate = 1.04f,
-            prosodyScale = 1.20f,
-            clarityPct = 70.0f,
-            warmthPct = 55.0f,
-            accentColorHex = 0xFFDB2777,
-            isBuiltIn = true,
-            samplePhrase = "Hi! Look at the shiny red balloon floating right up into the blue sky! Isn't it so pretty?"
-        ),
-        VoiceProfile(
-            id = "chloe_35yo_playful",
-            name = "Chloe",
-            subtitle = "3.5yo Baby Girl · Playful & Clear",
-            description = "Energetic, expressive cadence with crisp diction and bright sparkle.",
-            pitchSemitones = 4.8f,
-            formantShiftPct = 25.0f,
-            speechRate = 1.08f,
-            prosodyScale = 1.25f,
-            clarityPct = 75.0f,
-            warmthPct = 40.0f,
-            accentColorHex = 0xFFE11D48,
-            isBuiltIn = true,
-            samplePhrase = "Oh wow, let's play a fun game! Guess how many colorful butterflies I spotted in the garden."
-        ),
-        VoiceProfile(
-            id = "maya_4yo_curious",
-            name = "Maya",
-            subtitle = "4yo Little Girl · Curious & Soft",
-            description = "Soft, cozy, wonder-filled tone with extra low-mid warmth and air.",
-            pitchSemitones = 4.2f,
-            formantShiftPct = 22.0f,
-            speechRate = 0.98f,
-            prosodyScale = 1.15f,
-            clarityPct = 60.0f,
-            warmthPct = 70.0f,
-            accentColorHex = 0xFF7C3AED,
-            isBuiltIn = true,
-            samplePhrase = "Wait a second, why do the twinkling stars come out only after the sleepy sun goes down?"
-        ),
-        VoiceProfile(
-            id = "zoe_45yo_crisp",
-            name = "Zoe",
-            subtitle = "4.5yo Little Girl · Crystal Crisp",
-            description = "Maximum articulation clarity for fast reading, labels, and learning.",
-            pitchSemitones = 3.8f,
-            formantShiftPct = 20.0f,
-            speechRate = 1.02f,
-            prosodyScale = 1.10f,
-            clarityPct = 90.0f,
-            warmthPct = 35.0f,
-            accentColorHex = 0xFF2563EB,
-            isBuiltIn = true,
-            samplePhrase = "Crystal clear speech makes every single word easy to follow, even on busy little mornings."
-        ),
-        VoiceProfile(
-            id = "ella_5yo_storyteller",
-            name = "Ella",
-            subtitle = "5yo Young Girl · Storyteller",
-            description = "Smooth bedtime-story pacing with expressive clause pauses.",
-            pitchSemitones = 3.2f,
-            formantShiftPct = 18.0f,
+            id = "adam_deep_baritone",
+            name = "Adam",
+            subtitle = "Deep Baritone · en-US Male",
+            description = "Deep, authoritative American male voice (-8% base pitch) with rich, resonant baritone tone.",
+            pitchSemitones = -1.44f,
+            formantShiftPct = -3.0f,
             speechRate = 1.00f,
-            prosodyScale = 1.18f,
-            clarityPct = 72.0f,
-            warmthPct = 50.0f,
+            prosodyScale = 1.08f,
+            clarityPct = 55.0f,
+            warmthPct = 65.0f,
+            speakerId = 0,
+            modelSource = VoiceModelSource.BASE_ASSET,
+            bundledModelDirName = "us_ryan",
+            localeTag = "en-US",
+            accentColorHex = 0xFF1D4ED8,
+            isBuiltIn = true,
+            samplePhrase = "Welcome to tonight's briefing. Here is everything you need to know, delivered clearly and directly."
+        ),
+        // 4. Rachel — Studio Clear (en-US Female: en_US-lessac-medium-int8)
+        VoiceProfile(
+            id = "rachel_studio_clear",
+            name = "Rachel",
+            subtitle = "Studio Clear · en-US Female",
+            description = "Smooth, balanced, natural American female voice with clean studio clarity.",
+            pitchSemitones = 0.0f,
+            formantShiftPct = 0.0f,
+            speechRate = 1.00f,
+            prosodyScale = 1.05f,
+            clarityPct = 68.0f,
+            warmthPct = 38.0f,
+            speakerId = 0,
+            modelSource = VoiceModelSource.BASE_ASSET,
+            bundledModelDirName = "us_lessac",
+            localeTag = "en-US",
+            accentColorHex = 0xFFBE185D,
+            isBuiltIn = true,
+            samplePhrase = "Clear, balanced audio makes long articles, notes, and messages effortless to follow anywhere."
+        ),
+        // 5. Mark — Casual Podcaster (en-US Male: en_US-joe-medium-int8)
+        VoiceProfile(
+            id = "mark_casual_podcaster",
+            name = "Mark",
+            subtitle = "Casual Podcaster · en-US Male",
+            description = "Relaxed, conversational everyday American male voice with natural human rhythm.",
+            pitchSemitones = 0.0f,
+            formantShiftPct = 0.0f,
+            speechRate = 1.00f,
+            prosodyScale = 1.04f,
+            clarityPct = 52.0f,
+            warmthPct = 52.0f,
+            speakerId = 0,
+            modelSource = VoiceModelSource.BASE_ASSET,
+            bundledModelDirName = "us_joe",
+            localeTag = "en-US",
             accentColorHex = 0xFFD97706,
             isBuiltIn = true,
-            samplePhrase = "Once upon a time, inside a cozy green meadow, a tiny hedgehog discovered a golden key."
+            samplePhrase = "Hey everyone, welcome back! Let's jump right into today's topic and keep things simple and relaxed."
         ),
+        // 6. Clyde — Cinematic Bass (en-GB Deep Male: en_GB-northern_english_male-medium-int8, -12% base pitch = -2.21 st)
+        VoiceProfile(
+            id = "clyde_cinematic_bass",
+            name = "Clyde",
+            subtitle = "Cinematic Bass · en-GB Deep Male",
+            description = "Heavy, dramatic low-register voice (-12% base pitch) with deliberate cinematic pacing.",
+            pitchSemitones = -2.21f,
+            formantShiftPct = -6.0f,
+            speechRate = 0.94f,
+            prosodyScale = 1.15f,
+            clarityPct = 50.0f,
+            warmthPct = 78.0f,
+            speakerId = 0,
+            modelSource = VoiceModelSource.BASE_ASSET,
+            bundledModelDirName = "gb_northern",
+            localeTag = "en-GB",
+            accentColorHex = 0xFF475569,
+            isBuiltIn = true,
+            samplePhrase = "Beyond the quiet horizon... a new chapter begins, written in shadow, steel, and memory."
+        ),
+        // 7. EXISTING 7TH VOICE — COMPLETELY UNTOUCHED (exact ID, model, name, subtitle, description, and DSP params)
         VoiceProfile(
             id = "leo_4yo_boy",
             name = "Leo",
@@ -110,8 +147,13 @@ object BuiltInPresets {
             prosodyScale = 1.15f,
             clarityPct = 68.0f,
             warmthPct = 75.0f,
+            speakerId = 0,
+            modelSource = VoiceModelSource.BASE_ASSET,
+            bundledModelDirName = "base_voice",
+            localeTag = "en-GB",
             accentColorHex = 0xFF0284C7,
             isBuiltIn = true,
+            isProtectedOriginal = true,
             samplePhrase = "Hey buddy! My blue rocket ship is all fueled up and zooming straight to the moon!"
         )
     )

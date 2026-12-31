@@ -19,16 +19,19 @@ data class VoiceProfile(
     val warmthPct: Float,         // 0.0 .. 100.0 % (240 Hz peak + 7500 Hz air)
     val speakerId: Int = 0,
     val modelSource: VoiceModelSource = VoiceModelSource.BASE_ASSET,
+    val bundledModelDirName: String? = null,
     val customModelDirName: String? = null,
+    val localeTag: String = "en-GB",
     val accentColorHex: Long = 0xFF4F46E5,
     val isBuiltIn: Boolean = false,
     val isCustomModel: Boolean = false,
+    val isProtectedOriginal: Boolean = false,
     val samplePhrase: String = "Hello! I'm speaking completely offline with crystal clear neural audio."
 )
 
 @Serializable
 enum class VoiceModelSource {
-    /** Bundled base model inside assets/models/base_voice/ (extracted to filesDir). */
+    /** Bundled voice model inside assets/models/<bundledModelDirName ?: "base_voice">/. */
     BASE_ASSET,
 
     /** User-imported model directory under context.filesDir/custom_voices/<customModelDirName>/. */

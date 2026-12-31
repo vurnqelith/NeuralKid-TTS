@@ -19,9 +19,10 @@ private val Context.voiceDataStore: DataStore<Preferences> by preferencesDataSto
 )
 
 /**
- * Single source of truth for voice profiles (7 built-in + user-created presets + imported ONNX models).
+ * Single source of truth for voice profiles (7 built-in + user-created presets + imported ONNX models)
+ * and the active Persona / Tone speaking style.
  * Persisted via AndroidX DataStore + JSON serialization so both MainActivity and NeuralTtsService
- * always observe the exact same active default voice immediately with zero SQL overhead.
+ * observe the exact same active Voice + Persona combination immediately.
  */
 class VoiceRepository(private val context: Context) {
 
@@ -33,6 +34,7 @@ class VoiceRepository(private val context: Context) {
 
     private object Keys {
         val DEFAULT_VOICE_ID = stringPreferencesKey("default_voice_id")
+        val DEFAULT_PERSONA_ID = stringPreferencesKey("default_persona_id")
         val CUSTOM_VOICES_JSON = stringPreferencesKey("custom_voices_json")
     }
 
@@ -41,14 +43,17 @@ class VoiceRepository(private val context: Context) {
         decodeCustomVoices(prefs[Keys.CUSTOM_VOICES_JSON])
     }
 
-    /** Flow of all selectable voices: 7 built-in presets followed by custom/imported voices. */
+    /** Flow of all selectable voices: 7 built-in voices followed by custom/imported voices. */
     val allVoicesFlow: Flow<List<VoiceProfile>> = customVoicesFlow.map { custom ->
         BuiltInPresets.ALL + custom
     }
 
     /** Flow of the currently active default voice ID (used by NeuralTtsService). */
     val defaultVoiceIdFlow: Flow<String> = context.voiceDataStore.data.map { prefs ->
-        prefs[Keys.DEFAULT_VOICE_ID] ?: BuiltInPresets.DEFAULT_VOICE_ID
+        val raw = prefs[Keys.DEFAULT_VOICE_ID]
+        val custom = decodeCustomVoices(prefs[Keys.CUSTOM_VOICES_JSON])
+        val all = BuiltInPresets.ALL + custom
+        if (raw != null && all.any { it.id == raw }) raw else BuiltInPresets.DEFAULT_VOICE_ID
     }
 
     /** Flow of the currently active default VoiceProfile. */
@@ -59,8 +64,21 @@ class VoiceRepository(private val context: Context) {
         all.firstOrNull { it.id == defaultId } ?: BuiltInPresets.ALL.first()
     }
 
+    /** Flow of the currently active default persona ID (applies to every voice). */
+    val defaultPersonaIdFlow: Flow<String> = context.voiceDataStore.data.map { prefs ->
+        VoicePersonas.findById(prefs[Keys.DEFAULT_PERSONA_ID]).id
+    }
+
+    /** Flow of the currently active default VoicePersona. */
+    val defaultPersonaFlow: Flow<VoicePersona> = context.voiceDataStore.data.map { prefs ->
+        VoicePersonas.findById(prefs[Keys.DEFAULT_PERSONA_ID])
+    }
+
     /** Reads the active default voice synchronously for background SynthesisCallback calls. */
     suspend fun getDefaultVoice(): VoiceProfile = defaultVoiceFlow.first()
+
+    /** Reads the active default persona synchronously for background SynthesisCallback calls. */
+    suspend fun getDefaultPersona(): VoicePersona = defaultPersonaFlow.first()
 
     /** Returns all voices (built-in + custom). */
     suspend fun getAllVoices(): List<VoiceProfile> = allVoicesFlow.first()
@@ -69,6 +87,14 @@ class VoiceRepository(private val context: Context) {
     suspend fun setDefaultVoice(voiceId: String) {
         context.voiceDataStore.edit { prefs ->
             prefs[Keys.DEFAULT_VOICE_ID] = voiceId
+        }
+    }
+
+    /** Persists the active default persona ID immediately. */
+    suspend fun setDefaultPersona(personaId: String) {
+        val valid = VoicePersonas.findById(personaId)
+        context.voiceDataStore.edit { prefs ->
+            prefs[Keys.DEFAULT_PERSONA_ID] = valid.id
         }
     }
 
@@ -89,7 +115,8 @@ class VoiceRepository(private val context: Context) {
                 "Custom Lab Preset"
             },
             description = buildPresetSummary(sourceProfile),
-            isBuiltIn = false
+            isBuiltIn = false,
+            isProtectedOriginal = false
         )
         addOrUpdateCustomVoice(newVoice)
         return newVoice

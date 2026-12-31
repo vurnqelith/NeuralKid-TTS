@@ -15,11 +15,11 @@ captures/
 # Large downloaded binaries (distributed via Releases or SETUP_MODELS.md)
 app/libs/*.aar
 app/libs/*.jar
-app/src/main/assets/models/base_voice/*.onnx
-app/src/main/assets/models/base_voice/*.onnx.json
-app/src/main/assets/models/base_voice/tokens.txt
-app/src/main/assets/models/base_voice/MODEL_CARD
-app/src/main/assets/models/base_voice/espeak-ng-data/
+app/src/main/assets/models/*/*.onnx
+app/src/main/assets/models/*/*.onnx.json
+app/src/main/assets/models/*/tokens.txt
+app/src/main/assets/models/*/MODEL_CARD
+app/src/main/assets/models/*/espeak-ng-data/
 
 # Keystores & OS files
 *.jks

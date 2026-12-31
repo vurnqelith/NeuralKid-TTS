@@ -75,6 +75,9 @@ private fun NeuralKidAppRoot(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val allVoices by viewModel.allVoices.collectAsStateWithLifecycle()
+    val selectedVoice by viewModel.selectedVoice.collectAsStateWithLifecycle()
+    val selectedPersona by viewModel.selectedPersona.collectAsStateWithLifecycle()
+    val previewText by viewModel.previewText.collectAsStateWithLifecycle()
     val defaultVoiceId by viewModel.defaultVoiceId.collectAsStateWithLifecycle()
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
     val playingVoiceId by viewModel.playingVoiceId.collectAsStateWithLifecycle()
@@ -160,10 +163,18 @@ private fun NeuralKidAppRoot(
             AppTab.VOICES -> {
                 VoicesTabScreen(
                     voices = allVoices,
+                    selectedVoice = selectedVoice,
+                    selectedPersona = selectedPersona,
+                    previewText = previewText,
                     defaultVoiceId = defaultVoiceId,
                     isPlaying = isPlaying,
                     playingVoiceId = playingVoiceId,
+                    amplitudeLevel = amplitudeLevel,
                     baseModelInstalled = baseModelInstalled,
+                    onSelectVoice = viewModel::selectVoice,
+                    onSelectPersona = viewModel::selectPersona,
+                    onPreviewTextChange = viewModel::updatePreviewText,
+                    onPreviewComboToggle = viewModel::previewSelectedCombo,
                     onSetDefault = viewModel::setDefaultVoice,
                     onPreviewToggle = { viewModel.previewVoice(it) },
                     onOpenInLab = { profile ->
@@ -178,12 +189,14 @@ private fun NeuralKidAppRoot(
                 VoiceLabScreen(
                     allVoices = allVoices,
                     baseVoice = labBaseVoice,
+                    selectedPersona = selectedPersona,
                     draft = labDraft,
                     sampleText = labText,
                     isPlaying = isPlaying,
                     playingVoiceId = playingVoiceId,
                     amplitudeLevel = amplitudeLevel,
                     onSelectBaseVoice = viewModel::loadVoiceIntoLab,
+                    onSelectPersona = viewModel::selectPersona,
                     onTextChange = viewModel::updateLabText,
                     onPlayToggle = viewModel::previewLabDraft,
                     onPitchChange = viewModel::updateLabPitch,

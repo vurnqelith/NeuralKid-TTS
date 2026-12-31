@@ -8,6 +8,8 @@ import com.neuralkid.tts.NeuralKidApp
 import com.neuralkid.tts.data.BuiltInPresets
 import com.neuralkid.tts.data.ModelImporter
 import com.neuralkid.tts.data.VoiceParameterRanges
+import com.neuralkid.tts.data.VoicePersona
+import com.neuralkid.tts.data.VoicePersonas
 import com.neuralkid.tts.data.VoiceProfile
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +24,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Shared UI state & actions across Voices, Precision Voice Lab, and Import Voice tabs.
+ *
+ * Switching any of the 7 Voices × 7 Personas (49 combinations) never resets user-typed text.
  */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -37,12 +41,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val defaultVoiceId: StateFlow<String> = repository.defaultVoiceIdFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BuiltInPresets.DEFAULT_VOICE_ID)
 
+    val defaultPersonaId: StateFlow<String> = repository.defaultPersonaIdFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VoicePersona.DEFAULT_ID)
+
     val isPlaying: StateFlow<Boolean> = previewPlayer.isPlaying
     val playingVoiceId: StateFlow<String?> = previewPlayer.playingVoiceId
     val amplitudeLevel: StateFlow<Float> = previewPlayer.amplitudeLevel
 
     private val _baseModelInstalled = MutableStateFlow(engineManager.isBaseModelInstalled())
     val baseModelInstalled: StateFlow<Boolean> = _baseModelInstalled.asStateFlow()
+
+    // Shared Voice & Persona Studio state (persists text across all 49 combinations!)
+    private val _selectedVoice = MutableStateFlow(BuiltInPresets.ALL.first())
+    val selectedVoice: StateFlow<VoiceProfile> = _selectedVoice.asStateFlow()
+
+    private val _selectedPersona = MutableStateFlow(VoicePersonas.DEFAULT)
+    val selectedPersona: StateFlow<VoicePersona> = _selectedPersona.asStateFlow()
+
+    private val _previewText = MutableStateFlow(BuiltInPresets.ALL.first().samplePhrase)
+    val previewText: StateFlow<String> = _previewText.asStateFlow()
 
     // Precision Voice Lab draft state
     private val _labBaseVoice = MutableStateFlow(BuiltInPresets.ALL.first())
@@ -70,10 +87,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            val initial = repository.getDefaultVoice()
-            _labBaseVoice.value = initial
-            _labDraft.value = initial
-            _labText.value = initial.samplePhrase
+            val initialVoice = repository.getDefaultVoice()
+            val initialPersona = repository.getDefaultPersona()
+            _selectedVoice.value = initialVoice
+            _selectedPersona.value = initialPersona
+            _previewText.value = initialVoice.samplePhrase
+            _labBaseVoice.value = initialVoice
+            _labDraft.value = initialVoice
+            _labText.value = initialVoice.samplePhrase
         }
     }
 
@@ -81,14 +102,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _baseModelInstalled.value = engineManager.isBaseModelInstalled()
     }
 
-    fun setDefaultVoice(profile: VoiceProfile) {
+    /** Selects a voice in the Voice + Persona dropdown WITHOUT resetting the user's text. */
+    fun selectVoice(profile: VoiceProfile) {
+        _selectedVoice.value = profile
+    }
+
+    /** Selects a persona in the dropdown AND syncs it as the system-wide default persona. */
+    fun selectPersona(persona: VoicePersona) {
+        _selectedPersona.value = persona
         viewModelScope.launch {
-            repository.setDefaultVoice(profile.id)
-            _snackbarEvents.tryEmit("Default system voice set to ${profile.name}")
+            repository.setDefaultPersona(persona.id)
         }
     }
 
-    fun previewVoice(profile: VoiceProfile, text: String = profile.samplePhrase) {
+    fun updatePreviewText(text: String) {
+        _previewText.value = text
+    }
+
+    fun setDefaultVoice(profile: VoiceProfile) {
+        _selectedVoice.value = profile
+        viewModelScope.launch {
+            repository.setDefaultVoice(profile.id)
+            _snackbarEvents.tryEmit(
+                "System default set to ${profile.name} · ${_selectedPersona.value.name}"
+            )
+        }
+    }
+
+    /** Speaks the active Voice + Persona combination using the persistent preview text box. */
+    fun previewSelectedCombo() {
+        val voice = _selectedVoice.value
+        val persona = _selectedPersona.value
+        val tag = "studio_preview_active"
+        if (previewPlayer.isPlaying.value && previewPlayer.playingVoiceId.value == tag) {
+            previewPlayer.stop()
+            return
+        }
+        val text = _previewText.value.trim().ifEmpty { voice.samplePhrase }
+        previewPlayer.speakPreview(
+            text = text,
+            profile = voice,
+            persona = persona,
+            playingTag = tag,
+            onError = { err -> _snackbarEvents.tryEmit(err) }
+        )
+    }
+
+    /** Speaks a single voice card preview with the currently selected Persona. */
+    fun previewVoice(profile: VoiceProfile, text: String = _previewText.value.trim().ifEmpty { profile.samplePhrase }) {
         if (previewPlayer.isPlaying.value && previewPlayer.playingVoiceId.value == profile.id) {
             previewPlayer.stop()
             return
@@ -96,20 +157,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         previewPlayer.speakPreview(
             text = text,
             profile = profile,
+            persona = _selectedPersona.value,
+            playingTag = profile.id,
             onError = { err -> _snackbarEvents.tryEmit(err) }
         )
     }
 
     fun previewLabDraft() {
-        val draft = _labDraft.value.copy(id = "lab_preview_active")
-        if (previewPlayer.isPlaying.value && previewPlayer.playingVoiceId.value == "lab_preview_active") {
+        val tag = "lab_preview_active"
+        if (previewPlayer.isPlaying.value && previewPlayer.playingVoiceId.value == tag) {
             previewPlayer.stop()
             return
         }
+        val draft = _labDraft.value
         val text = _labText.value.trim().ifEmpty { draft.samplePhrase }
         previewPlayer.speakPreview(
             text = text,
             profile = draft,
+            persona = _selectedPersona.value,
+            playingTag = tag,
             onError = { err -> _snackbarEvents.tryEmit(err) }
         )
     }
@@ -118,10 +184,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         previewPlayer.stop()
     }
 
+    /** Loads a voice into Voice Lab while preserving the user's current typed text. */
     fun loadVoiceIntoLab(profile: VoiceProfile) {
+        _selectedVoice.value = profile
         _labBaseVoice.value = profile
         _labDraft.value = profile
-        _labText.value = profile.samplePhrase
+        if (_labText.value.isBlank()) {
+            _labText.value = profile.samplePhrase
+        }
     }
 
     fun updateLabText(newText: String) {
@@ -174,6 +244,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val saved = repository.saveCustomPreset(name, _labDraft.value)
             if (setAsDefault) {
                 repository.setDefaultVoice(saved.id)
+                _selectedVoice.value = saved
             }
             _labBaseVoice.value = saved
             _labDraft.value = saved
@@ -190,6 +261,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 previewPlayer.stop()
             }
             repository.deleteCustomVoice(profile.id)
+            if (_selectedVoice.value.id == profile.id) {
+                _selectedVoice.value = repository.getDefaultVoice()
+            }
             _snackbarEvents.tryEmit("Removed '${profile.name}'")
         }
     }

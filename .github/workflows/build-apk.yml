@@ -14,7 +14,7 @@ on:
       tag:
         description: "Release tag to attach the APK to"
         required: false
-        default: "v1.0.0"
+        default: "v1.1.0"
 
 permissions:
   contents: write
@@ -46,7 +46,7 @@ jobs:
           curl -fL --retry 3 -o app/libs/sherpa-onnx.aar \
             https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.6/sherpa-onnx-1.13.6.aar
 
-      - name: Download Base Voice Model (en_GB-jenny_dioco-medium)
+      - name: Download Base Voice Model (en_GB-jenny_dioco-medium + shared espeak-ng-data)
         run: |
           mkdir -p app/src/main/assets/models/base_voice
           curl -fL --retry 3 -o /tmp/jenny.tar.bz2 \
@@ -54,6 +54,33 @@ jobs:
           tar -xjf /tmp/jenny.tar.bz2 -C /tmp
           cp -r /tmp/vits-piper-en_GB-jenny_dioco-medium/* app/src/main/assets/models/base_voice/
           rm -f app/src/main/assets/models/base_voice/README.md
+
+      - name: Download 5 Distinct International & Irish English int8 Voice Models
+        run: |
+          set -euo pipefail
+          BASE_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models"
+          ASSETS_ROOT="app/src/main/assets/models"
+          TMP="/tmp/nk_models"
+          rm -rf "$TMP" && mkdir -p "$TMP"
+
+          download_model() {
+            local archive="$1"
+            local target="$2"
+            local folder="${archive%.tar.bz2}"
+            curl -fL --retry 3 -sS -o "$TMP/$archive" "$BASE_URL/$archive"
+            mkdir -p "$TMP/extract_$target" "$ASSETS_ROOT/$target"
+            tar -xjf "$TMP/$archive" -C "$TMP/extract_$target"
+            cp "$TMP/extract_$target/$folder"/*.onnx "$ASSETS_ROOT/$target/"
+            cp "$TMP/extract_$target/$folder"/tokens.txt "$ASSETS_ROOT/$target/"
+            cp "$TMP/extract_$target/$folder"/*.onnx.json "$ASSETS_ROOT/$target/"
+          }
+
+          download_model "vits-piper-en_GB-vctk-medium-int8.tar.bz2" "vctk_ie"
+          download_model "vits-piper-en_US-ryan-medium-int8.tar.bz2" "us_ryan"
+          download_model "vits-piper-en_US-lessac-medium-int8.tar.bz2" "us_lessac"
+          download_model "vits-piper-en_US-joe-medium-int8.tar.bz2" "us_joe"
+          download_model "vits-piper-en_GB-northern_english_male-medium-int8.tar.bz2" "gb_northern"
+          rm -rf "$TMP"
 
       - name: Build signed debug APK
         run: ./gradlew --no-daemon --console=plain :app:assembleDebug
@@ -65,7 +92,7 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
             FILE="NeuralKidTTS-${TAG}-debug.apk"
           elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            TAG="${{ inputs.tag || 'v1.0.0' }}"
+            TAG="${{ inputs.tag || 'v1.1.0' }}"
             FILE="NeuralKidTTS-${TAG}-debug.apk"
           else
             SAFE_REF="$(echo "${GITHUB_REF_NAME}" | tr '/' '-')"
@@ -95,5 +122,5 @@ jobs:
           else
             gh release create "$TAG" "$FILE" \
               --title "NeuralKid TTS ${TAG} (Offline Android APK)" \
-              --notes "100% offline system-wide Android TTS engine built with Kotlin, Jetpack Compose, C++17 DSP (\`libneuraldsp.so\`), Sherpa-ONNX v1.13.6, and bundled \`en_GB-jenny_dioco-medium\` voice model."
+              --notes "100% offline system-wide Android TTS engine featuring 7 distinct voices (2 Irish English + 4 International English + untouched original Voice 7 Leo) × 7 Personas (49 combinations), built with Kotlin, Jetpack Compose, C++17 DSP (\`libneuraldsp.so\`), and Sherpa-ONNX v1.13.6."
           fi

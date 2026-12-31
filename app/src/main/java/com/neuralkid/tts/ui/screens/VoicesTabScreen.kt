@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,16 +51,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.neuralkid.tts.data.VoicePersona
+import com.neuralkid.tts.data.VoicePersonas
 import com.neuralkid.tts.data.VoiceProfile
+import com.neuralkid.tts.ui.components.VoicePersonaDropdownRow
+import com.neuralkid.tts.ui.components.WaveformVisualizer
 import java.util.Locale
 
 @Composable
 fun VoicesTabScreen(
     voices: List<VoiceProfile>,
+    selectedVoice: VoiceProfile,
+    selectedPersona: VoicePersona,
+    previewText: String,
     defaultVoiceId: String,
     isPlaying: Boolean,
     playingVoiceId: String?,
+    amplitudeLevel: Float,
     baseModelInstalled: Boolean,
+    onSelectVoice: (VoiceProfile) -> Unit,
+    onSelectPersona: (VoicePersona) -> Unit,
+    onPreviewTextChange: (String) -> Unit,
+    onPreviewComboToggle: () -> Unit,
     onSetDefault: (VoiceProfile) -> Unit,
     onPreviewToggle: (VoiceProfile) -> Unit,
     onOpenInLab: (VoiceProfile) -> Unit,
@@ -67,6 +80,7 @@ fun VoicesTabScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isStudioPlaying = isPlaying && playingVoiceId == "studio_preview_active"
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -99,7 +113,7 @@ fun VoicesTabScreen(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "Select NeuralKid TTS (Offline) in Android's Text-to-Speech output settings so readers, accessibility tools, and apps use your default voice below.",
+                        text = "Select NeuralKid TTS (Offline) in Android's Text-to-Speech output settings so readers, accessibility tools, and apps use your active Voice + Persona.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                     )
@@ -129,6 +143,105 @@ fun VoicesTabScreen(
             }
         }
 
+        // Voice + Persona Quick Studio (Side-by-side dropdowns + Preview Voice button + persistent text)
+        item(key = "voice_persona_studio") {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Voice & Persona Studio",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                text = "${voices.size * VoicePersonas.ALL.size} combos",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    VoicePersonaDropdownRow(
+                        voices = voices,
+                        selectedVoice = selectedVoice,
+                        personas = VoicePersonas.ALL,
+                        selectedPersona = selectedPersona,
+                        onVoiceSelected = onSelectVoice,
+                        onPersonaSelected = onSelectPersona
+                    )
+
+                    Text(
+                        text = selectedPersona.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = previewText,
+                        onValueChange = onPreviewTextChange,
+                        label = { Text("Sample Text (kept across voice & persona switches)") },
+                        minLines = 2,
+                        maxLines = 4,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    WaveformVisualizer(
+                        isPlaying = isStudioPlaying,
+                        amplitude = amplitudeLevel
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onPreviewComboToggle,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1.2f)
+                        ) {
+                            Icon(
+                                imageVector = if (isStudioPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isStudioPlaying) "Stop" else "Preview Voice")
+                        }
+
+                        OutlinedButton(
+                            onClick = { onSetDefault(selectedVoice) },
+                            enabled = selectedVoice.id != defaultVoiceId,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                if (selectedVoice.id == defaultVoiceId) "Default" else "Set Default"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item(key = "section_header") {
             val builtInCount = voices.count { it.isBuiltIn }
             val customCount = voices.size - builtInCount
@@ -153,11 +266,13 @@ fun VoicesTabScreen(
             }
         }
 
-        items(items = voices, key = { it.id }) { profile ->
+        itemsIndexed(items = voices, key = { _, item -> item.id }) { index, profile ->
             val isDefault = profile.id == defaultVoiceId
             val isThisPlaying = isPlaying && playingVoiceId == profile.id
             VoicePresetCard(
+                slotNumber = index + 1,
                 profile = profile,
+                activePersona = selectedPersona,
                 isDefault = isDefault,
                 isPlaying = isThisPlaying,
                 onSetDefault = { onSetDefault(profile) },
@@ -196,14 +311,14 @@ private fun MissingBaseModelBanner() {
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
-                    text = "Base Voice Model Not Bundled Yet",
+                    text = "Voice Models Not Bundled Yet",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF92400E)
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Add en_GB-jenny_dioco-medium.onnx, tokens.txt, and espeak-ng-data/ to app/src/main/assets/models/base_voice/ (see SETUP_MODELS.md), or import a custom .zip voice in the Import tab.",
+                    text = "See SETUP_MODELS.md to bundle the offline voice models into app/src/main/assets/models/, or import a custom .zip voice in the Import tab.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF78350F)
                 )
@@ -215,7 +330,9 @@ private fun MissingBaseModelBanner() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VoicePresetCard(
+    slotNumber: Int,
     profile: VoiceProfile,
+    activePersona: VoicePersona,
     isDefault: Boolean,
     isPlaying: Boolean,
     onSetDefault: () -> Unit,
@@ -268,10 +385,24 @@ private fun VoicePresetCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = profile.name,
+                            text = "$slotNumber. ${profile.name}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
+                        if (profile.isProtectedOriginal) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color(0xFFE0F2FE)
+                            ) {
+                                Text(
+                                    text = "ORIGINAL",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0369A1),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                         if (isDefault) {
                             Surface(
                                 shape = RoundedCornerShape(50),
@@ -301,7 +432,7 @@ private fun VoicePresetCard(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isPlaying) "Stop preview" else "Preview ${profile.name}",
+                        contentDescription = if (isPlaying) "Stop preview" else "Preview ${profile.name} (${activePersona.name})",
                         tint = if (isPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
                 }
@@ -319,6 +450,7 @@ private fun VoicePresetCard(
             ) {
                 val pSign = if (profile.pitchSemitones > 0f) "+" else ""
                 val fSign = if (profile.formantShiftPct > 0f) "+" else ""
+                MetricPill(profile.localeTag)
                 MetricPill("Pitch $pSign${"%.1f".format(Locale.US, profile.pitchSemitones)} st")
                 MetricPill("Formant $fSign${"%.0f".format(Locale.US, profile.formantShiftPct)}%")
                 MetricPill("Rate ${"%.2f".format(Locale.US, profile.speechRate)}x")
